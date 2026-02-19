@@ -1437,7 +1437,7 @@ class PlannerMainWindow(QMainWindow):
         # Add spray width and corner coordinates
         report_lines.append(f"Spraying Width: {self.spraying_width_input.text()}\n")
         report_lines.append(f"A Coordinates: ({round(self._parse_float(self.top_left_lat_input.text()), 7)}, {round(self._parse_float(self.top_left_lon_input.text()), 7)})\n")
-        report_lines.append(f"B Coordinates: ({round(self._parse_float(self.top_right_lat_input.text()), 7)}, {round(self._parse_float(self.top_left_lon_input.text()), 7)})\n")
+        report_lines.append(f"B Coordinates: ({round(self._parse_float(self.top_right_lat_input.text()), 7)}, {round(self._parse_float(self.top_right_lon_input.text()), 7)})\n")
         report_lines.append(f"C Coordinates: ({round(self._parse_float(self.bot_left_lat_input.text()), 7)}, {round(self._parse_float(self.bot_left_lon_input.text()), 7)})\n")
         report_lines.append(f"D Coordinates: ({round(self._parse_float(self.bot_right_lat_input.text()), 7)}, {round(self._parse_float(self.bot_right_lon_input.text()), 7)})\n")
         report_lines.append(f"Fit area: {app_state.fit}\n")
