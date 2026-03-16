@@ -1,21 +1,31 @@
-import sys
+﻿import sys
 from PyQt6.QtWidgets import QApplication, QMainWindow, QHBoxLayout, QWidget, QSplitter, QLabel, QLineEdit, QFormLayout, QPushButton, QGridLayout, QSizePolicy, QRadioButton, QCheckBox, QMessageBox, QToolBar, QFileDialog, QScrollArea, QComboBox, QToolButton
 from PyQt6.QtCore import Qt, QEvent
 from PyQt6.QtGui import QColor, QIcon, QAction, QIntValidator
 import math
-from parcel_main import app_state
 from parcel_gen import ParcelGenerator
 import os
 import configparser
 import time
-from parcel_main import ColorButtonWidget
 import logging
 import json
 from main import MapWidget
 from PyQt6.QtCore import QTranslator, QLocale
 from PyQt6.QtCore import QTimer
+from runtime_translator import install_app_translators
 
-sys.stdout.reconfigure(encoding='utf-8')
+main_module = sys.modules.get("parcel_main") or sys.modules.get("__main__")
+if main_module is not None and hasattr(main_module, "app_state") and hasattr(main_module, "ColorButtonWidget"):
+    app_state = main_module.app_state
+    ColorButtonWidget = main_module.ColorButtonWidget
+else:
+    from parcel_main import app_state, ColorButtonWidget
+
+try:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding='utf-8')
+except Exception:
+    pass
 
 # Carry only appstate between windows V
 # Fix to create mission with original paths for spray on and off V
@@ -67,8 +77,10 @@ class PlannerMainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         logger.debug("PlannerMainWindow initialized")
+        self.app_state = app_state
+        self.fixed_acceleration_m_s2 = 2.5
         self.translator = QTranslator()
-        self.setWindowTitle("Parcel Planner")
+        self.setWindowTitle(self.tr("Plot Planner"))
         self.translator = QTranslator()
         self.colored_parcels = {}
         self.parcel_js_references = []
@@ -117,51 +129,13 @@ class PlannerMainWindow(QMainWindow):
         self.back_button.clicked.connect(self.back)
         form_layout.addRow(self.back_button)
 
-        self.top_left = QLabel(self.tr("Coordinate A"))
-        self._style_corner_label(self.top_left, "A")
-        self._corner_labels["A"] = self.top_left
-        self.top_left_lat = QLabel("lat:")
-        self.top_left_lat_input = QLineEdit("37.32500")
-        self.top_left_lon = QLabel("lon:")
-        self.top_left_lon_input = QLineEdit("-6.02884")
-        self.top_left_lat_input.editingFinished.connect(self._sync_corners_to_map)
-        self.top_left_lon_input.editingFinished.connect(self._sync_corners_to_map)
-        self.top_left.installEventFilter(self)
-        self.top_left.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        hbox = QHBoxLayout()
-        hbox.addWidget(self.top_left)
-        hbox.addWidget(self.top_left_lat)
-        hbox.addWidget(self.top_left_lat_input)
-        hbox.addWidget(self.top_left_lon)
-        hbox.addWidget(self.top_left_lon_input)
-        form_layout.addRow(hbox)
-
-        self.top_right = QLabel(self.tr("Coordinate B"))
-        self._style_corner_label(self.top_right, "B")
-        self._corner_labels["B"] = self.top_right
-        self.top_right_lat = QLabel("lat:")
-        self.top_right_lat_input = QLineEdit("37.32490")
-        self.top_right_lon = QLabel("lon:")
-        self.top_right_lon_input = QLineEdit("-6.02861")
-        self.top_right_lat_input.editingFinished.connect(self._sync_corners_to_map)
-        self.top_right_lon_input.editingFinished.connect(self._sync_corners_to_map)
-        self.top_right.installEventFilter(self)
-        self.top_right.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        hbox = QHBoxLayout()
-        hbox.addWidget(self.top_right)
-        hbox.addWidget(self.top_right_lat)
-        hbox.addWidget(self.top_right_lat_input)
-        hbox.addWidget(self.top_right_lon)
-        hbox.addWidget(self.top_right_lon_input)
-        form_layout.addRow(hbox)
-
-        self.bot_left = QLabel(self.tr("Coordinate C"))
-        self._style_corner_label(self.bot_left, "C")
-        self._corner_labels["C"] = self.bot_left
-        self.bot_left_lat = QLabel("lat:")
-        self.bot_left_lat_input = QLineEdit("37.32466")
-        self.bot_left_lon = QLabel("lon:")
-        self.bot_left_lon_input = QLineEdit("-6.02899")
+        self.bot_left = QLabel(self.tr("Coordinate A"))
+        self._style_corner_label(self.bot_left, "A")
+        self._corner_labels["A"] = self.bot_left
+        self.bot_left_lat = QLabel(self.tr("lat:"))
+        self.bot_left_lat_input = QLineEdit("37.3245")
+        self.bot_left_lon = QLabel(self.tr("lon:"))
+        self.bot_left_lon_input = QLineEdit("-6.0288")
         self.bot_left_lat_input.editingFinished.connect(self._sync_corners_to_map)
         self.bot_left_lon_input.editingFinished.connect(self._sync_corners_to_map)
         self.bot_left.installEventFilter(self)
@@ -175,13 +149,13 @@ class PlannerMainWindow(QMainWindow):
         form_layout.addRow(hbox)
 
 
-        self.bot_right = QLabel(self.tr("Coordinate D"))
-        self._style_corner_label(self.bot_right, "D")
-        self._corner_labels["D"] = self.bot_right
-        self.bot_right_lat = QLabel("lat:")
-        self.bot_right_lat_input = QLineEdit("37.32427")
-        self.bot_right_lon = QLabel("lon:")
-        self.bot_right_lon_input = QLineEdit("-6.02829")
+        self.bot_right = QLabel(self.tr("Coordinate B"))
+        self._style_corner_label(self.bot_right, "B")
+        self._corner_labels["B"] = self.bot_right
+        self.bot_right_lat = QLabel(self.tr("lat:"))
+        self.bot_right_lat_input = QLineEdit("37.3245")
+        self.bot_right_lon = QLabel(self.tr("lon:"))
+        self.bot_right_lon_input = QLineEdit("-6.0285")
         self.bot_right_lat_input.editingFinished.connect(self._sync_corners_to_map)
         self.bot_right_lon_input.editingFinished.connect(self._sync_corners_to_map)
         self.bot_right.installEventFilter(self)
@@ -194,19 +168,58 @@ class PlannerMainWindow(QMainWindow):
         hbox.addWidget(self.bot_right_lon_input)
         form_layout.addRow(hbox)
 
+        self.top_left = QLabel(self.tr("Coordinate C"))
+        self._style_corner_label(self.top_left, "C")
+        self._corner_labels["C"] = self.top_left
+        self.top_left_lat = QLabel(self.tr("lat:"))
+        self.top_left_lat_input = QLineEdit("37.3248")
+        self.top_left_lon = QLabel(self.tr("lon:"))
+        self.top_left_lon_input = QLineEdit("-6.0288")
+        self.top_left_lat_input.editingFinished.connect(self._sync_corners_to_map)
+        self.top_left_lon_input.editingFinished.connect(self._sync_corners_to_map)
+        self.top_left.installEventFilter(self)
+        self.top_left.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        hbox = QHBoxLayout()
+        hbox.addWidget(self.top_left)
+        hbox.addWidget(self.top_left_lat)
+        hbox.addWidget(self.top_left_lat_input)
+        hbox.addWidget(self.top_left_lon)
+        hbox.addWidget(self.top_left_lon_input)
+        form_layout.addRow(hbox)
+
+        self.top_right = QLabel(self.tr("Coordinate D"))
+        self._style_corner_label(self.top_right, "D")
+        self._corner_labels["D"] = self.top_right
+        self.top_right_lat = QLabel(self.tr("lat:"))
+        self.top_right_lat_input = QLineEdit("37.3248")
+        self.top_right_lon = QLabel(self.tr("lon:"))
+        self.top_right_lon_input = QLineEdit("-6.0285")
+        self.top_right_lat_input.editingFinished.connect(self._sync_corners_to_map)
+        self.top_right_lon_input.editingFinished.connect(self._sync_corners_to_map)
+        self.top_right.installEventFilter(self)
+        self.top_right.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        hbox = QHBoxLayout()
+        hbox.addWidget(self.top_right)
+        hbox.addWidget(self.top_right_lat)
+        hbox.addWidget(self.top_right_lat_input)
+        hbox.addWidget(self.top_right_lon)
+        hbox.addWidget(self.top_right_lon_input)
+        form_layout.addRow(hbox)
+
         self.spraying_width = QLabel(self.tr("Spraying Width"))
         self.spraying_width_input = QLineEdit("1.5")
         self.spraying_width.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.spraying_width_input.textChanged.connect(self.update_spray_width)
+        self.spraying_width_input.textChanged.connect(self.calculate_velocity)
         form_layout.addRow(self.spraying_width, self.spraying_width_input)
         self.spraying_width_input.editingFinished.connect(self._normalize_number_inputs)
 
         self.fit = QCheckBox()
-        self.fit.setText(self.tr("Do you want parcels to fit the area?"))
+        self.fit.setText(self.tr("Do you want plots to fit the area?"))
         form_layout.addRow(self.fit)
 
         self.fit_gap = QCheckBox()
-        self.fit_gap.setText(self.tr("Preserve parcel size?"))
+        self.fit_gap.setText(self.tr("Preserve plot size?"))
         self.fit_gap.setVisible(False)  # Initially hide the second checkbox
         self.fit_gap.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         form_layout.addRow(self.fit_gap)
@@ -296,13 +309,13 @@ class PlannerMainWindow(QMainWindow):
         self.set_alt_input = QLineEdit("25")
 
         self.set_acc = QLabel(self.tr("Acceleration Buffer (meters)"))
-        self.set_acc_input = QLineEdit("2")
+        self.set_acc_input = QLineEdit(f"{self.acc_buffer:.2f}")
+        self.set_acc_input.setReadOnly(True)
 
         self.application_dose_input.textChanged.connect(self.calculate_velocity)
         self.nozzle_rate_input.textChanged.connect(self.calculate_velocity)
         self.nozzle_number_input.textChanged.connect(self.calculate_velocity)
         self.set_alt_input.textChanged.connect(self.save_to)
-        self.set_acc_input.textChanged.connect(self.change_acc)
 
         self.application_dose.setVisible(False)
         self.application_dose_input.setVisible(False)
@@ -330,8 +343,8 @@ class PlannerMainWindow(QMainWindow):
         self.advanced_toggle.toggled.connect(self._toggle_advanced_section)
 
         self.advanced_container = QWidget()
-        advanced_layout = QFormLayout(self.advanced_container)
-        advanced_layout.setContentsMargins(0, 0, 0, 0)
+        self.advanced_layout = QFormLayout(self.advanced_container)
+        self.advanced_layout.setContentsMargins(0, 0, 0, 0)
 
         self.servo_channel_combo = QComboBox()
         self.servo_channel_combo.addItems([str(i) for i in range(10, 15)])
@@ -343,9 +356,12 @@ class PlannerMainWindow(QMainWindow):
         self.pwm_low_input = QLineEdit("1000")
         self.pwm_low_input.setValidator(QIntValidator(0, 3000, self))
 
-        advanced_layout.addRow(self.tr("Channel Number"), self.servo_channel_combo)
-        advanced_layout.addRow(self.tr("Spray On"), self.pwm_high_input)
-        advanced_layout.addRow(self.tr("Spray Off"), self.pwm_low_input)
+        self.channel_number_label = QLabel(self.tr("Channel Number"))
+        self.spray_on_label = QLabel(self.tr("Spray On"))
+        self.spray_off_label = QLabel(self.tr("Spray Off"))
+        self.advanced_layout.addRow(self.channel_number_label, self.servo_channel_combo)
+        self.advanced_layout.addRow(self.spray_on_label, self.pwm_high_input)
+        self.advanced_layout.addRow(self.spray_off_label, self.pwm_low_input)
 
         self.advanced_container.setVisible(False)
         form_layout.addRow(self.advanced_toggle)
@@ -354,8 +370,8 @@ class PlannerMainWindow(QMainWindow):
         form_layout.addRow(self.generate_mission)
         form_layout.addRow(self.generate_report)
 
-        self.width_label = QLabel(self.tr("Parcel Width: {0} meters").format(3.0))
-        self.height_label = QLabel(self.tr("Parcel Height: {0} meters").format(5.0))
+        self.width_label = QLabel(self.tr("Plot Width: {0} meters").format(3.0))
+        self.height_label = QLabel(self.tr("Plot Height: {0} meters").format(5.0))
         self.gap_x_layout = QLabel(self.tr("Gap X: {0} meters").format(0.3))
         self.gap_y_layout = QLabel(self.tr("Gap Y: {0} meters").format(1.0))
 
@@ -412,35 +428,66 @@ class PlannerMainWindow(QMainWindow):
         label.setCursor(Qt.CursorShape.PointingHandCursor)
         label.setToolTip(self.tr("Click to pick {0} on the map").format(corner_name))
         label.setProperty("cornerActive", False)
-        label.setStyleSheet("""
-            QLabel {
-                padding: 6px 10px;
-                border: 1px solid #bdbdbd;
-                border-radius: 8px;
-                background-color: #f7f7f7;
-                font-weight: 600;
-            }
-            QLabel:hover {
-                background-color: #e9f2ff;
-                border-color: #4a90e2;
-            }
-            QLabel[cornerActive="true"] {
-                background-color: #d9ecff;
-                border-color: #1e73d8;
-            }
-        """)
+        label.setProperty("cornerButton", True)
+        self._apply_corner_label_style(label)
+
+    def _apply_corner_label_style(self, label):
+        is_dark = bool(getattr(self, "night_mode_action", None) and self.night_mode_action.isChecked())
+        if is_dark:
+            label.setStyleSheet(
+                """
+                QLabel {
+                    padding: 6px 10px;
+                    border: 1px solid #ffffff;
+                    border-radius: 8px;
+                    background-color: #000000;
+                    color: #ffffff;
+                    font-weight: 600;
+                }
+                QLabel:hover {
+                    background-color: #1a1a1a;
+                    border-color: #8fc7ff;
+                }
+                QLabel[cornerActive="true"] {
+                    background-color: #101010;
+                    border-color: #1e73d8;
+                }
+                """
+            )
+        else:
+            label.setStyleSheet(
+                """
+                QLabel {
+                    padding: 6px 10px;
+                    border: 1px solid #bdbdbd;
+                    border-radius: 8px;
+                    background-color: #f7f7f7;
+                    color: #000000;
+                    font-weight: 600;
+                }
+                QLabel:hover {
+                    background-color: #e9f2ff;
+                    border-color: #4a90e2;
+                }
+                QLabel[cornerActive="true"] {
+                    background-color: #d9ecff;
+                    border-color: #1e73d8;
+                }
+                """
+            )
 
     def _set_corner_pick_target(self, corner):
         self._corner_pick_target = corner
         for name, label in getattr(self, "_corner_labels", {}).items():
             label.setProperty("cornerActive", name == corner)
+            self._apply_corner_label_style(label)
             label.style().unpolish(label)
             label.style().polish(label)
             label.update()
 
     def eventFilter(self, obj, event):
         if event.type() == QEvent.Type.MouseButtonPress and obj in (self.top_left, self.top_right, self.bot_left, self.bot_right):
-            corner = "A" if obj is self.top_left else "B" if obj is self.top_right else "C" if obj is self.bot_left else "D"
+            corner = "C" if obj is self.top_left else "D" if obj is self.top_right else "A" if obj is self.bot_left else "B"
             self._set_corner_pick_target(corner)
             try:
                 self.map_widget.enable_corner_pick(corner)
@@ -496,7 +543,6 @@ class PlannerMainWindow(QMainWindow):
             getattr(self, "nozzle_rate_input", None),
             getattr(self, "nozzle_number_input", None),
             getattr(self, "set_alt_input", None),
-            getattr(self, "set_acc_input", None),
         ]:
             if line_edit is None:
                 continue
@@ -520,11 +566,67 @@ class PlannerMainWindow(QMainWindow):
 
     def _get_corner_coords(self):
         return {
-            "A": (self._parse_float(self.top_left_lat_input.text()), self._parse_float(self.top_left_lon_input.text())),
-            "B": (self._parse_float(self.top_right_lat_input.text()), self._parse_float(self.top_right_lon_input.text())),
-            "C": (self._parse_float(self.bot_left_lat_input.text()), self._parse_float(self.bot_left_lon_input.text())),
-            "D": (self._parse_float(self.bot_right_lat_input.text()), self._parse_float(self.bot_right_lon_input.text())),
+            "A": (self._parse_float(self.bot_left_lat_input.text()), self._parse_float(self.bot_left_lon_input.text())),
+            "B": (self._parse_float(self.bot_right_lat_input.text()), self._parse_float(self.bot_right_lon_input.text())),
+            "C": (self._parse_float(self.top_left_lat_input.text()), self._parse_float(self.top_left_lon_input.text())),
+            "D": (self._parse_float(self.top_right_lat_input.text()), self._parse_float(self.top_right_lon_input.text())),
         }
+
+    def _location_from_inputs(self):
+        """
+        Returns location in canonical [A, B, C, D] order from current UI inputs.
+        """
+        return [
+            [self._parse_float(self.bot_left_lat_input.text()), self._parse_float(self.bot_left_lon_input.text())],   # A
+            [self._parse_float(self.bot_right_lat_input.text()), self._parse_float(self.bot_right_lon_input.text())], # B
+            [self._parse_float(self.top_left_lat_input.text()), self._parse_float(self.top_left_lon_input.text())],   # C
+            [self._parse_float(self.top_right_lat_input.text()), self._parse_float(self.top_right_lon_input.text())], # D
+        ]
+
+    def _normalize_corner_row_orientation(self):
+        """
+        Keep the swapped semantics stable: C/D row must be the geographic top row,
+        A/B row must be the geographic bottom row.
+        This also auto-migrates legacy files/configs saved before the A/B <-> C/D swap.
+        """
+        try:
+            top_left = (self._parse_float(self.top_left_lat_input.text()), self._parse_float(self.top_left_lon_input.text()))
+            top_right = (self._parse_float(self.top_right_lat_input.text()), self._parse_float(self.top_right_lon_input.text()))
+            bottom_left = (self._parse_float(self.bot_left_lat_input.text()), self._parse_float(self.bot_left_lon_input.text()))
+            bottom_right = (self._parse_float(self.bot_right_lat_input.text()), self._parse_float(self.bot_right_lon_input.text()))
+        except Exception:
+            return
+
+        top_avg_lat = (top_left[0] + top_right[0]) / 2.0
+        bottom_avg_lat = (bottom_left[0] + bottom_right[0]) / 2.0
+
+        # If top row is below bottom row, swap rows to preserve C/D(top) and A/B(bottom).
+        if top_avg_lat < bottom_avg_lat:
+            tl_lat_text = self.top_left_lat_input.text()
+            tl_lon_text = self.top_left_lon_input.text()
+            tr_lat_text = self.top_right_lat_input.text()
+            tr_lon_text = self.top_right_lon_input.text()
+            bl_lat_text = self.bot_left_lat_input.text()
+            bl_lon_text = self.bot_left_lon_input.text()
+            br_lat_text = self.bot_right_lat_input.text()
+            br_lon_text = self.bot_right_lon_input.text()
+
+            self.top_left_lat_input.setText(bl_lat_text)
+            self.top_left_lon_input.setText(bl_lon_text)
+            self.top_right_lat_input.setText(br_lat_text)
+            self.top_right_lon_input.setText(br_lon_text)
+            self.bot_left_lat_input.setText(tl_lat_text)
+            self.bot_left_lon_input.setText(tl_lon_text)
+            self.bot_right_lat_input.setText(tr_lat_text)
+            self.bot_right_lon_input.setText(tr_lon_text)
+
+            logger.info("Detected legacy corner orientation; swapped top and bottom rows to match C/D(top), A/B(bottom).")
+
+    def _sync_location_to_app_state(self):
+        try:
+            self.app_state.location = self._location_from_inputs()
+        except Exception:
+            pass
 
     def _sync_corners_to_map(self):
         """
@@ -544,34 +646,48 @@ class PlannerMainWindow(QMainWindow):
         Update coordinate inputs when user drags a corner marker on the map.
         """
         if corner_name == "A":
-            self.top_left_lat_input.setText(f"{lat:.7f}")
-            self.top_left_lon_input.setText(f"{lon:.7f}")
-        elif corner_name == "B":
-            self.top_right_lat_input.setText(f"{lat:.7f}")
-            self.top_right_lon_input.setText(f"{lon:.7f}")
-        elif corner_name == "C":
             self.bot_left_lat_input.setText(f"{lat:.7f}")
             self.bot_left_lon_input.setText(f"{lon:.7f}")
-        elif corner_name == "D":
+        elif corner_name == "B":
             self.bot_right_lat_input.setText(f"{lat:.7f}")
             self.bot_right_lon_input.setText(f"{lon:.7f}")
+        elif corner_name == "C":
+            self.top_left_lat_input.setText(f"{lat:.7f}")
+            self.top_left_lon_input.setText(f"{lon:.7f}")
+        elif corner_name == "D":
+            self.top_right_lat_input.setText(f"{lat:.7f}")
+            self.top_right_lon_input.setText(f"{lon:.7f}")
 
         if getattr(self, "_corner_pick_target", None) == corner_name:
             self._set_corner_pick_target(None)
 
-    def change_acc(self):
-        self.paths_by_color.clear()
+        self._normalize_corner_row_orientation()
+        self._sync_location_to_app_state()
+
+    def _calculate_acceleration_buffer(self, ground_speed_m_s):
+        if self.fixed_acceleration_m_s2 <= 0 or ground_speed_m_s <= 0:
+            return 0.0
+        return (ground_speed_m_s ** 2) / (2 * self.fixed_acceleration_m_s2)
+
+    def _update_acceleration_buffer(self, ground_speed_m_s):
         try:
-            self.acc_buffer = self._parse_float(self.set_acc_input.text())
-            self.generate_path()
-            if self.acc_buffer == "" or self.acc_buffer <= 0:
-                raise Exception
-        except Exception:
-            if self.set_acc_input.text() != "":
-                logger.error(self.tr("Invalid input for Acceleration Buffer: {0}").format(self.set_acc_input.text()))
-                self.show_warning(self.tr("Invalid Input"), self.tr("Please enter a valid acceleration buffer."))
-                self.acc_buffer = 2.0
+            ground_speed_m_s = float(ground_speed_m_s)
+        except (TypeError, ValueError):
             return
+
+        previous_buffer = self.acc_buffer
+        self.acc_buffer = self._calculate_acceleration_buffer(ground_speed_m_s)
+        self.set_acc_input.setText(f"{self.acc_buffer:.2f}")
+        self.app_state.acc_buffer = self.acc_buffer
+
+        if (
+            self.current_color
+            and abs(self.acc_buffer - previous_buffer) > 1e-9
+            and self.current_color in self.paths_by_color
+        ):
+            self.paths_by_color.pop(self.current_color, None)
+            self.parcel_points_by_color.pop(self.current_color, None)
+            self.generate_path()
 
     def update_spray_width(self):
         # Clear paths by color
@@ -615,11 +731,18 @@ class PlannerMainWindow(QMainWindow):
             }
 
 
-    def calculate_velocity(self):
+    def calculate_velocity(self, *_args, show_warnings=True):
         """
         Calculate the ground speed (velocity) for spraying based on the application dose and nozzle rate inputs.
         """
+        # `textChanged` passes the edited text as positional arg; treat that as live-edit mode.
+        if _args and show_warnings:
+            show_warnings = False
+
         logger.debug("Calculating velocity")
+
+        def _reset_speed_label():
+            self.calculated_speed_label.setText(self.tr("Calculated Ground Speed: 0 km/h - 0 m/s"))
             
         # Get application dose and nozzle rate from inputs
         try:
@@ -627,51 +750,59 @@ class PlannerMainWindow(QMainWindow):
             if application_dose == "" or application_dose <= 0:
                 raise Exception
         except Exception:
-            if self.application_dose_input.text() != "":
+            if show_warnings and self.application_dose_input.text() != "":
                 logger.error(self.tr("Invalid input for application dose: {0}").format(self.application_dose_input.text()))
                 self.show_warning(self.tr("Invalid Input"), self.tr("Please enter a valid application dose."))
-            return
+            _reset_speed_label()
+            return False
 
         try:
             nozzle_rate = self._parse_float(self.nozzle_rate_input.text())
             if nozzle_rate == "" or nozzle_rate <= 0:
                 raise Exception
         except Exception:
-            if self.nozzle_rate_input.text() != "":
+            if show_warnings and self.nozzle_rate_input.text() != "":
                 logger.error(self.tr("Invalid input for nozzle rate: {0}").format(self.nozzle_rate_input.text()))
                 self.show_warning(self.tr("Invalid Input"), self.tr("Please enter a valid nozzle rate."))
-            return
+            _reset_speed_label()
+            return False
         
         try:
             nozzle_number = self._parse_float(self.nozzle_number_input.text())
             if nozzle_number == "" or nozzle_number <= 0:
                 raise Exception
         except Exception:
-            if self.nozzle_number_input.text() != "":
+            if show_warnings and self.nozzle_number_input.text() != "":
                 logger.error(self.tr("Invalid input for nozzle number: {0}").format(self.nozzle_number_input.text()))
                 self.show_warning(self.tr("Invalid Input"), self.tr("Please enter a valid nozzle number."))
-            return
+            _reset_speed_label()
+            return False
         
         try:
             spraying_width = self._parse_float(self.spraying_width_input.text())
             if spraying_width == "" or spraying_width <= 0:
                 raise Exception
         except Exception:
-            if self.spraying_width_input.text() != "":
+            if show_warnings and self.spraying_width_input.text() != "":
                 logger.error(self.tr("Invalid input for spraying width: {0}").format(self.spraying_width_input.text()))
                 self.show_warning(self.tr("Invalid Input"), self.tr("Please enter a valid spraying width."))
-            return
+            _reset_speed_label()
+            return False
 
 
         # Check if parcels are available
         if not self.parcel_coordinates:
-            self.show_warning(self.tr("No Parcels"), self.tr("Please save the area and generate parcels first."))
-            return
+            if show_warnings:
+                self.show_warning(self.tr("No Plots"), self.tr("Please save the area and generate plots first."))
+            _reset_speed_label()
+            return False
 
         # Check if current color is selected
         if not self.current_color:
-            self.show_warning(self.tr("No Color Selected"), self.tr("Please select a color to calculate velocity."))
-            return
+            if show_warnings:
+                self.show_warning(self.tr("No Color Selected"), self.tr("Please select a color to calculate velocity."))
+            _reset_speed_label()
+            return False
 
 
         # Filter parcels with the selected color
@@ -681,22 +812,26 @@ class PlannerMainWindow(QMainWindow):
         if self.file_opened:
             number_of_parcels = len(self.parcel_coordinates)
             if number_of_parcels == 0:
-                self.show_warning(self.tr("No Parcels"), self.tr("There are no parcels available for calculation."))
-                return
+                if show_warnings:
+                    self.show_warning(self.tr("No Plots"), self.tr("There are no plots available for calculation."))
+                _reset_speed_label()
+                return False
         else:
             number_of_parcels = len(parcels_to_spray)
             if number_of_parcels == 0:
-                self.show_warning(self.tr("No Parcels"), self.tr("There are no parcels with the selected color."))
-                return
+                if show_warnings:
+                    self.show_warning(self.tr("No Plots"), self.tr("There are no plots with the selected color."))
+                _reset_speed_label()
+                return False
 
 
         # Assuming width and height are in meters
         parcel_area_m2 = self.width * self.height  # width and height should be in meters
         sup_aplicada_m2 = number_of_parcels * parcel_area_m2
-        # print(f"Total application area (sup_aplicada_m2): {sup_aplicada_m2:.2f} m²")
+        # print(f"Total application area (sup_aplicada_m2): {sup_aplicada_m2:.2f} m2")
 
         # Calculate total required solution (caldo necesario) in liters
-        caldo_necesario = (application_dose * sup_aplicada_m2) / 10000  # Convert m² to hectares
+        caldo_necesario = (application_dose * sup_aplicada_m2) / 10000  # Convert m2 to hectares
         # print(f"Total required solution (caldo_necesario): {caldo_necesario:.2f} L")
 
         # Calculate solution needed per parcel
@@ -731,12 +866,17 @@ class PlannerMainWindow(QMainWindow):
         # print(f"Ground speed (ground_speed_km_h): {ground_speed_km_h:.3f} km/h")
 
         # Update the label or store the calculated values as needed
-        self.calculated_speed_label.setText(f"Calculated Ground Speed: {ground_speed_km_h:.2f} km/h - {ground_speed_m_s:.2f} m/s")
+        self.calculated_speed_label.setText(
+            self.tr("Calculated Ground Speed: {0:.2f} km/h - {1:.2f} m/s").format(
+                ground_speed_km_h, ground_speed_m_s
+            )
+        )
+        self._update_acceleration_buffer(ground_speed_m_s)
 
-        app_state.application_dose = self.application_dose_input.text()
-        app_state.nozzle_number = self.nozzle_number_input.text()
-        app_state.nozzle_rate = self.nozzle_rate_input.text()
-        app_state.altitude = self.set_alt_input.text()
+        self.app_state.application_dose = self.application_dose_input.text()
+        self.app_state.nozzle_number = self.nozzle_number_input.text()
+        self.app_state.nozzle_rate = self.nozzle_rate_input.text()
+        self.app_state.altitude = self.set_alt_input.text()
 
         self.params = {
             'application_dose': str(self.application_dose_input.text()),
@@ -755,6 +895,7 @@ class PlannerMainWindow(QMainWindow):
             "ground_speed_m_s": ground_speed_m_s,
             "ground_speed_km_h": ground_speed_km_h,
         }
+        return True
 
 
     def create_toolbar(self):
@@ -792,11 +933,11 @@ class PlannerMainWindow(QMainWindow):
         self.language_menu = self.settings_menu.addMenu(self.tr("Change Language"))
 
         # Add language options to the language menu
-        self.lang_action_en = QAction("English", self, checkable=True)
+        self.lang_action_en = QAction(self.tr("English"), self, checkable=True)
         self.lang_action_en.triggered.connect(lambda: self.change_language('en'))
         self.language_menu.addAction(self.lang_action_en)
 
-        self.lang_action_es = QAction("Español", self, checkable=True)
+        self.lang_action_es = QAction(self.tr("Spanish"), self, checkable=True)
         self.lang_action_es.triggered.connect(lambda: self.change_language('es'))
         self.language_menu.addAction(self.lang_action_es)
 
@@ -804,25 +945,20 @@ class PlannerMainWindow(QMainWindow):
         self.lang_action_en.setChecked(True)
 
     def change_language(self, language):
-        # Remove the old translator if any
-        if self.translator is not None:
-            QApplication.instance().removeTranslator(self.translator)
-        # Load the appropriate language file
+        app = QApplication.instance()
         if language == 'en':
-            self.translator.load(temp_resource_path("translated_en.qm"))
             self.lang_action_en.setChecked(True)
             self.lang_action_es.setChecked(False)
         elif language == 'es':
-            self.translator.load(temp_resource_path("translated_es.qm"))
             self.lang_action_es.setChecked(True)
             self.lang_action_en.setChecked(False)
-        
-        # Install the translator
-        QApplication.instance().installTranslator(self.translator)
+
+        qm_path = temp_resource_path("translated_es.qm") if language == "es" else ""
+        install_app_translators(app, language, qm_path=qm_path)
         
         # Retranslate the UI elements
         self.retranslateUi()
-        app_state.language = language
+        self.app_state.language = language
         # Save settings
         self.save_settings_to_config(language, self.night_mode_action.isChecked())
         print("current language,", language)
@@ -859,6 +995,56 @@ class PlannerMainWindow(QMainWindow):
             QRadioButton {
                 color: #ffffff; /* Ensure radio button text is white */
             }
+            QCheckBox {
+                color: #ffffff;
+            }
+            QCheckBox::indicator {
+                width: 14px;
+                height: 14px;
+                border: 1px solid #bdbdbd;
+                background-color: #2b2b2b;
+            }
+            QCheckBox::indicator:checked {
+                border: 1px solid #8fc7ff;
+                background-color: #1e73d8;
+            }
+            QToolButton {
+                color: #ffffff;
+                background-color: #3a3a3a;
+                border: 1px solid #ffffff;
+                padding: 3px 6px;
+            }
+            QComboBox {
+                color: #ffffff;
+                background-color: #3a3a3a;
+                border: 1px solid #bdbdbd;
+                selection-background-color: #1e73d8;
+                selection-color: #ffffff;
+                padding: 2px 6px;
+            }
+            QComboBox::drop-down {
+                border: none;
+                background-color: #3a3a3a;
+            }
+            QComboBox QAbstractItemView {
+                color: #ffffff;
+                background-color: #2b2b2b;
+                selection-background-color: #1e73d8;
+                selection-color: #ffffff;
+            }
+            QLabel[cornerButton="true"] {
+                color: #ffffff;
+                background-color: #000000;
+                border: 1px solid #ffffff;
+            }
+            QLabel[cornerButton="true"]:hover {
+                background-color: #1a1a1a;
+                border-color: #8fc7ff;
+            }
+            QLabel[cornerButton="true"][cornerActive="true"] {
+                background-color: #101010;
+                border-color: #1e73d8;
+            }
              QScrollArea {
                 background-color: #2E2E2E;
             }
@@ -888,11 +1074,14 @@ class PlannerMainWindow(QMainWindow):
             }
             """
             self.setStyleSheet(dark_stylesheet)
-            app_state.night_mode = True
+            self.app_state.night_mode = True
         else:
             # Apply day mode (reset stylesheet)
             self.setStyleSheet("")
-            app_state.night_mode = False
+            self.app_state.night_mode = False
+
+        for corner_label in getattr(self, "_corner_labels", {}).values():
+            self._apply_corner_label_style(corner_label)
                 
     def retranslateUi(self):
         """Update all translatable UI elements."""
@@ -905,34 +1094,42 @@ class PlannerMainWindow(QMainWindow):
         self.night_mode_action.setText(self.tr("Night Mode"))
         self.language_menu.setTitle(self.tr("Change Language"))
         self.lang_action_en.setText(self.tr("English"))
-        self.lang_action_es.setText(self.tr("Español"))
+        self.lang_action_es.setText(self.tr("Spanish"))
 
         #self.clear_button.setText(self.tr("Clear Parcels"))
         self.back_button.setText(self.tr("Previous Window"))
         self.save_button.setText(self.tr("Process"))
         self.generate_report.setText(self.tr("Generate Report"))
         self.generate_mission.setText(self.tr("Save the mission"))
+        self.advanced_toggle.setText(self.tr("Advanced"))
+        self.channel_number_label.setText(self.tr("Channel Number"))
+        self.spray_on_label.setText(self.tr("Spray On"))
+        self.spray_off_label.setText(self.tr("Spray Off"))
 
         # Update labels for coordinates
-        self.top_left.setText(self.tr("Coordinate A"))
+        self.top_left.setText(self.tr("Coordinate C"))
+        self.top_left.setToolTip(self.tr("Click to pick {0} on the map").format("C"))
         self.top_left_lat.setText(self.tr("lat:"))
         self.top_left_lon.setText(self.tr("lon:"))
 
-        self.top_right.setText(self.tr("Coordinate B"))
+        self.top_right.setText(self.tr("Coordinate D"))
+        self.top_right.setToolTip(self.tr("Click to pick {0} on the map").format("D"))
         self.top_right_lat.setText(self.tr("lat:"))
         self.top_right_lon.setText(self.tr("lon:"))
 
-        self.bot_left.setText(self.tr("Coordinate C"))
+        self.bot_left.setText(self.tr("Coordinate A"))
+        self.bot_left.setToolTip(self.tr("Click to pick {0} on the map").format("A"))
         self.bot_left_lat.setText(self.tr("lat:"))
         self.bot_left_lon.setText(self.tr("lon:"))
 
-        self.bot_right.setText(self.tr("Coordinate D"))
+        self.bot_right.setText(self.tr("Coordinate B"))
+        self.bot_right.setToolTip(self.tr("Click to pick {0} on the map").format("B"))
         self.bot_right_lat.setText(self.tr("lat:"))
         self.bot_right_lon.setText(self.tr("lon:"))
 
         # Update spraying settings
         self.spraying_width.setText(self.tr("Spraying Width"))
-        self.fit.setText(self.tr("Do you want parcels to fit the area?"))
+        self.fit.setText(self.tr("Do you want plots to fit the area?"))
 
         # Update velocity calculation labels
         self.application_dose.setText(self.tr("Application Dose (liters/hectare)"))
@@ -944,29 +1141,45 @@ class PlannerMainWindow(QMainWindow):
         # Update calculated values
         self.calculated_speed_label.setText(self.tr("Calculated Ground Speed: 0 km/h - 0 m/s"))
         self.total_length_label.setText(self.tr("Total Path Length: 0 meters"))
-        
-        try:
-            is_fit = self.fit.isChecked()
-            if is_fit:
-                self.width_label.setText(self.tr("Parcel Width: {0:.2f} meters (≈ {1})").format(self.exact_width, self._width))
-                self.height_label.setText(self.tr("Parcel Height: {0:.2f} meters (≈ {1})").format(self.exact_height, self._height))
+        self._refresh_dimension_labels()
 
-                self.total_width.setText(self.tr("Total Width: {0:.2f} meters").format(self.fit_total_width))
-                self.total_height.setText(self.tr("Total Height: {0:.2f} meters").format(self.fit_total_height))
+    def _refresh_dimension_labels(self):
+        width = float(getattr(self, "width", 3.0))
+        height = float(getattr(self, "height", 5.0))
+        gap_x = float(getattr(self, "gap_x", 0.3))
+        gap_y = float(getattr(self, "gap_y", 1.0))
+        count_x = int(getattr(self, "count_x", 6))
+        count_y = int(getattr(self, "count_y", 5))
+        is_fit = bool(self.fit.isChecked())
+        exact_width = getattr(self, "exact_width", None)
+        exact_height = getattr(self, "exact_height", None)
+        has_fitted_dimensions = (
+            is_fit
+            and exact_width is not None
+            and exact_height is not None
+            and (abs(float(exact_width) - width) > 1e-9 or abs(float(exact_height) - height) > 1e-9)
+        )
+
+        if has_fitted_dimensions:
+            approx_width = round(self.exact_width)
+            approx_height = round(self.exact_height)
+            self.width_label.setText(self.tr("Plot Width: {0:.2f} meters (~ {1})").format(self.exact_width, approx_width))
+            self.height_label.setText(self.tr("Plot Height: {0:.2f} meters (~ {1})").format(self.exact_height, approx_height))
+            if hasattr(self, "fit_total_width") and hasattr(self, "fit_total_height"):
+                total_width = float(self.fit_total_width)
+                total_height = float(self.fit_total_height)
             else:
-                self.width_label.setText(self.tr("Parcel Width: {0:.2f} meters").format(self._width))
-                self.height_label.setText(self.tr("Parcel Height: {0:.2f} meters").format(self._width))
-
-                total_width = self.width * self.count_x + (self.count_x - 1) * self.gap_x
-                total_height = self.height * self.count_y + (self.count_y - 1) * self.gap_y
-            
-                self.total_width.setText(self.tr("Total Width: {0:.2f} meters").format(total_width))
-                self.total_height.setText(self.tr("Total Height: {0:.2f} meters").format(total_height))
-
-            self.gap_x_layout.setText(self.tr("Gap X: {0:.2f} meters").format(self.gap_x))
-            self.gap_y_layout.setText(self.tr("Gap Y: {0:.2f} meters").format(self.gap_y))
-        except:
-            pass
+                total_width = width * count_x + (count_x - 1) * gap_x
+                total_height = height * count_y + (count_y - 1) * gap_y
+        else:
+            self.width_label.setText(self.tr("Plot Width: {0:.2f} meters").format(width))
+            self.height_label.setText(self.tr("Plot Height: {0:.2f} meters").format(height))
+            total_width = width * count_x + (count_x - 1) * gap_x
+            total_height = height * count_y + (count_y - 1) * gap_y
+        self.total_width.setText(self.tr("Total Width: {0:.2f} meters").format(total_width))
+        self.total_height.setText(self.tr("Total Height: {0:.2f} meters").format(total_height))
+        self.gap_x_layout.setText(self.tr("Gap X: {0:.2f} meters").format(gap_x))
+        self.gap_y_layout.setText(self.tr("Gap Y: {0:.2f} meters").format(gap_y))
 
 
     def open_file(self):
@@ -974,7 +1187,7 @@ class PlannerMainWindow(QMainWindow):
 
         # Create a file dialog for selecting the file to open
         file_dialog = QFileDialog(self)
-        file_dialog.setWindowTitle("Open Planner State")
+        file_dialog.setWindowTitle(self.tr("Open Planner State"))
         file_dialog.setNameFilter("TXT Files (*.txt)")
         file_dialog.setFileMode(QFileDialog.FileMode.ExistingFile)
 
@@ -989,115 +1202,219 @@ class PlannerMainWindow(QMainWindow):
                     self.restore_app_state(loaded_data)
             except Exception as e:
                 logger.error(f"Error opening or parsing file: {e}")
-                self.show_warning(self.tr("Open Failed"), self.tr(f"Failed to open planner state: {e}"))
+                self.show_warning(self.tr("Open Failed"), self.tr("Failed to open planner state: {0}").format(e))
 
     def restore_app_state(self, data):
         logger.debug(f"Restoring planner state with data: {data}")
 
         try:
-            # Restore the parameters from the loaded data
-            self.button_names = {int(k): v for k, v in data['button_names'].items()}
-            self.exact_width = data['width']
-            self.exact_height = data['height']
-            self.width = float(self.exact_width)
-            self.height = float(self.exact_height)
-            self.gap_x = data['gap_x']
-            self.gap_y = data['gap_y']
-            self.count_x = data['count_x']
-            self.count_y = data['count_y']
-            self._set_colored_parcels(data['colored_parcels'])
-            location = data['location']
-            spraying_width = data['spraying_width']
-            fit = data['fit']
-            fit_gap = data['fit_gap']
-            self.parcel_coordinates = data.get('parcel_coordinates', None)
-            self.button_params = data["params"]
-            self.acc_buffer = data["acc_buffer"]
-            # self.paths_by_color = data.get('paths_by_color', {})
+            if not isinstance(data, dict):
+                raise ValueError("Invalid planner state file format.")
 
-            app_state.location = location
-            app_state.spraying_width = spraying_width
-            app_state.fit = fit
-            app_state.fit_gap = fit_gap
-            app_state.paths_by_color = self.paths_by_color
+            def _safe_float(value, default):
+                try:
+                    return float(value)
+                except Exception:
+                    return default
 
-            # Ensure all parcels are included
-            total_parcels = self.count_x * self.count_y  # Total number of parcels based on grid
-            complete_parcel_dict = {}
+            def _safe_bool(value, default=False):
+                if isinstance(value, bool):
+                    return value
+                if isinstance(value, str):
+                    lowered = value.strip().lower()
+                    if lowered in {"1", "true", "yes", "on"}:
+                        return True
+                    if lowered in {"0", "false", "no", "off"}:
+                        return False
+                if value is None:
+                    return default
+                return bool(value)
 
-            # Add colored parcels to the complete list
-            for parcel_id in range(total_parcels):
-                if str(parcel_id) in self.colored_parcels:
-                    complete_parcel_dict[parcel_id] = self.colored_parcels[str(parcel_id)][0]  # Get the color
-                else:
-                    complete_parcel_dict[parcel_id] = "white"  # Set missing parcels to "white"
+            def _safe_int(value, default, minimum=None, maximum=None):
+                try:
+                    parsed = int(value)
+                except Exception:
+                    parsed = default
+                if minimum is not None:
+                    parsed = max(minimum, parsed)
+                if maximum is not None:
+                    parsed = min(maximum, parsed)
+                return parsed
 
-            self.color_codes_list = [complete_parcel_dict[i] for i in range(total_parcels)]
+            current_width = _safe_float(getattr(self, "width", self.app_state.width), self.app_state.width)
+            current_height = _safe_float(getattr(self, "height", self.app_state.height), self.app_state.height)
+            current_gap_x = _safe_float(getattr(self, "gap_x", self.app_state.gap_x), self.app_state.gap_x)
+            current_gap_y = _safe_float(getattr(self, "gap_y", self.app_state.gap_y), self.app_state.gap_y)
+            current_count_x = _safe_int(getattr(self, "count_x", self.app_state.count_x), self.app_state.count_x, minimum=1)
+            current_count_y = _safe_int(getattr(self, "count_y", self.app_state.count_y), self.app_state.count_y, minimum=1)
+
+            raw_button_names = data.get("button_names", {})
+            parsed_button_names = {}
+            if isinstance(raw_button_names, dict):
+                for key, value in raw_button_names.items():
+                    try:
+                        button_number = int(key)
+                    except Exception:
+                        continue
+                    if button_number < 1 or button_number > len(self.color_button_widgets):
+                        continue
+                    parsed_button_names[button_number] = str(value)
+            if not parsed_button_names:
+                parsed_button_names = {i + 1: f"{i + 1}" for i in range(len(self.color_button_widgets))}
+            self.button_names = parsed_button_names
+
+            self.width = _safe_float(data.get("width", current_width), current_width)
+            self.height = _safe_float(data.get("height", current_height), current_height)
+            self.gap_x = _safe_float(data.get("gap_x", current_gap_x), current_gap_x)
+            self.gap_y = _safe_float(data.get("gap_y", current_gap_y), current_gap_y)
+            self.count_x = _safe_int(data.get("count_x", current_count_x), current_count_x, minimum=1)
+            self.count_y = _safe_int(data.get("count_y", current_count_y), current_count_y, minimum=1)
+            self.exact_width = self.width
+            self.exact_height = self.height
+
+            restored_original_width = _safe_float(
+                data.get("original_width", self.width),
+                self.width,
+            )
+            restored_original_height = _safe_float(
+                data.get("original_height", self.height),
+                self.height,
+            )
+            restored_original_gap_x = _safe_float(
+                data.get("original_gap_x", self.gap_x),
+                self.gap_x,
+            )
+            restored_original_gap_y = _safe_float(
+                data.get("original_gap_y", self.gap_y),
+                self.gap_y,
+            )
+
+            raw_colored_parcels = data.get("colored_parcels", {})
+            if not isinstance(raw_colored_parcels, dict):
+                raw_colored_parcels = {}
+            self._set_colored_parcels(raw_colored_parcels)
+
+            location = data.get("location", self.app_state.location)
+            valid_location = (
+                isinstance(location, (list, tuple))
+                and len(location) == 4
+                and all(isinstance(point, (list, tuple)) and len(point) == 2 for point in location)
+            )
+            if not valid_location:
+                location = self.app_state.location
+
+            spraying_width = _safe_float(data.get("spraying_width", self.app_state.spraying_width), self.app_state.spraying_width)
+            fit = _safe_bool(data.get("fit", self.app_state.fit), self.app_state.fit)
+            fit_gap = _safe_bool(data.get("fit_gap", self.app_state.fit_gap), self.app_state.fit_gap)
+
+            raw_parcel_coordinates = data.get("parcel_coordinates", None)
+            self.parcel_coordinates = raw_parcel_coordinates if isinstance(raw_parcel_coordinates, list) else None
+
+            raw_paths_by_color = data.get("paths_by_color", {})
+            self.paths_by_color = raw_paths_by_color if isinstance(raw_paths_by_color, dict) else {}
+
+            raw_params = data.get("params", {})
+            self.button_params = {}
+            if isinstance(raw_params, dict):
+                for key, value in raw_params.items():
+                    try:
+                        button_number = int(key)
+                    except Exception:
+                        continue
+                    if button_number < 1 or button_number > len(self.color_button_widgets):
+                        continue
+                    if isinstance(value, dict):
+                        self.button_params[button_number] = value
+
+            default_params = {
+                "application_dose": "300",
+                "nozzle_rate": "0.8",
+                "nozzle_number": "4",
+                "altitude": "25",
+            }
+            for button_number in self.button_names.keys():
+                if button_number not in self.button_params:
+                    self.button_params[button_number] = dict(default_params)
+
+            self.acc_buffer = _safe_float(data.get("acc_buffer", 2.0), 2.0)
+
+            # Keep color list aligned with restored grid dimensions.
+            self.color_codes_list = self._build_color_codes_list(
+                self.colored_parcels,
+                total_parcels=self.count_x * self.count_y,
+            )
 
             # Update UI elements
-            self.top_left_lat_input.setText(str(location[0][0]))
-            self.top_left_lon_input.setText(str(location[0][1]))
-            self.top_right_lat_input.setText(str(location[1][0]))
-            self.top_right_lon_input.setText(str(location[1][1]))
-            self.bot_left_lat_input.setText(str(location[2][0]))
-            self.bot_left_lon_input.setText(str(location[2][1]))
-            self.bot_right_lat_input.setText(str(location[3][0]))
-            self.bot_right_lon_input.setText(str(location[3][1]))
+            # UI top row shows C/D, bottom row shows A/B.
+            self.top_left_lat_input.setText(str(location[2][0]))   # C
+            self.top_left_lon_input.setText(str(location[2][1]))
+            self.top_right_lat_input.setText(str(location[3][0]))  # D
+            self.top_right_lon_input.setText(str(location[3][1]))
+            self.bot_left_lat_input.setText(str(location[0][0]))   # A
+            self.bot_left_lon_input.setText(str(location[0][1]))
+            self.bot_right_lat_input.setText(str(location[1][0]))  # B
+            self.bot_right_lon_input.setText(str(location[1][1]))
+            self._normalize_corner_row_orientation()
+            try:
+                location = self._location_from_inputs()
+            except Exception:
+                pass
             self.spraying_width_input.setText(str(spraying_width))
             self.fit.setChecked(fit)
+            self.fit_gap.setChecked(fit_gap)
 
-            # Update the button names on the UI
-            for i, (button_number, button_name) in enumerate(self.button_names.items()):
+            for i, (_, button_name) in enumerate(sorted(self.button_names.items())):
+                if i >= len(self.color_button_widgets):
+                    break
                 self.color_button_widgets[i].text_background_label.setText(button_name)
                 self.color_button_widgets[i].button_names = self.button_names
                 self.color_button_widgets[i].button_name = button_name
 
-            self.application_dose_input.blockSignals(True)
-            self.nozzle_rate_input.blockSignals(True)
-            self.nozzle_number_input.blockSignals(True)
-            self.set_alt_input.blockSignals(True)
-            self.set_acc_input.blockSignals(True)
-
-
-            app_state.application_dose = self.application_dose_input.text()
-            app_state.nozzle_rate = self.nozzle_rate_input.text()
-            app_state.nozzle_number = self.nozzle_number_input.text()
-            app_state.altitude = self.set_alt_input.text()
-            app_state.acc_buffer = self.set_acc_input.text()
-
-            # Re-enable signals after setting the text
-            self.application_dose_input.blockSignals(False)
-            self.nozzle_rate_input.blockSignals(False)
-            self.nozzle_number_input.blockSignals(False)
-            self.set_alt_input.blockSignals(False)
-            self.set_acc_input.blockSignals(False)
-
-
             self.file_opened = True
-            # Find the button with the greatest button number
-            max_button_number = int(max(self.button_params.keys()))  # Get the largest button number
-            logger.debug(f"Setting current color to button with greatest number: {max_button_number}")
-            app_state.button_names = self.button_names
-            app_state.width = self.width
-            app_state.height = self.height
-            app_state.gap_x = self.gap_x
-            app_state.gap_y = self.gap_y
-            app_state.count_x = self.count_x
-            app_state.count_y = self.count_y
-            app_state.colored_parcels = self.colored_parcels
-            app_state.location = location
-            app_state.spraying_width = spraying_width
-            app_state.fit = fit
-            app_state.fit_gap = fit_gap
-            app_state.file_opened = self.file_opened
-            app_state.button_params = self.button_params
-            app_state.acc_buffer = self.acc_buffer
+            valid_button_numbers = sorted(
+                n for n in self.button_names.keys()
+                if isinstance(n, int) and 1 <= n <= len(self.color_button_widgets)
+            )
+            if not valid_button_numbers:
+                valid_button_numbers = [1]
 
-         
+            selected_button_number = valid_button_numbers[0]
+            param_button_numbers = sorted(
+                n for n in self.button_params.keys()
+                if isinstance(n, int) and n in valid_button_numbers
+            )
+            if param_button_numbers:
+                selected_button_number = param_button_numbers[0]
+
+            self.app_state.button_names = self.button_names
+            self.app_state.width = self.width
+            self.app_state.height = self.height
+            self.app_state.gap_x = self.gap_x
+            self.app_state.gap_y = self.gap_y
+            self.app_state.original_width = restored_original_width
+            self.app_state.original_height = restored_original_height
+            self.app_state.original_gap_x = restored_original_gap_x
+            self.app_state.original_gap_y = restored_original_gap_y
+            self.app_state.count_x = self.count_x
+            self.app_state.count_y = self.count_y
+            self.app_state.colored_parcels = self.colored_parcels
+            self.app_state.location = location
+            self.app_state.spraying_width = spraying_width
+            self.app_state.fit = fit
+            self.app_state.fit_gap = fit_gap
+            self.app_state.file_opened = self.file_opened
+            self.app_state.button_params = self.button_params
+            self.app_state.acc_buffer = self.acc_buffer
+            self.app_state.parcel_coordinates = self.parcel_coordinates
+            self.app_state.paths_by_color = self.paths_by_color
+
             # Update internal variables
-            self.initialize_params(app_state)
-             # Set the color of the button with the greatest number
-            self.set_current_color(self.color_button_widgets[max_button_number - 1], self.color_button_widgets[max_button_number - 1].color_name)
+            self.initialize_params(self.app_state)
+            if self.color_button_widgets:
+                self.set_current_color(
+                    self.color_button_widgets[selected_button_number - 1],
+                    self.color_button_widgets[selected_button_number - 1].color_name,
+                )
 
             # Redraw parcels and paths if parcel coordinates are available
             if self.parcel_coordinates:
@@ -1112,12 +1429,14 @@ class PlannerMainWindow(QMainWindow):
             self.show_info("Restore Successful", "Planner state has been restored successfully.")
         except Exception as e:
             logger.error(f"Error restoring planner state: {e}")
-            self.show_warning(self.tr("Restore Failed"), self.tr(f"Failed to restore planner state: {e}"))
+            self.show_warning(self.tr("Restore Failed"), self.tr("Failed to restore planner state: {0}").format(e))
 
 
     def save_file(self):
         logger.debug("Save file action triggered")
         try:
+            self._normalize_corner_row_orientation()
+            self._sync_location_to_app_state()
 
             # Collect the application state
             # if self.fit.isChecked():  # If 'fit' option is selected, use the fitted dimensions
@@ -1137,15 +1456,14 @@ class PlannerMainWindow(QMainWindow):
                 'height': height_to_save,  # Save the correct height
                 'gap_x': gap_x_to_save,  # Save the correct gap_x
                 'gap_y': gap_y_to_save,  # Save the correct gap_y
+                'original_width': self.app_state.original_width,
+                'original_height': self.app_state.original_height,
+                'original_gap_x': self.app_state.original_gap_x,
+                'original_gap_y': self.app_state.original_gap_y,
                 'count_x': self.count_x,
                 'count_y': self.count_y,
                 'colored_parcels': self.colored_parcels,
-                'location': [
-                    [self.top_left_lat_input.text(), self.top_left_lon_input.text()],
-                    [self.top_right_lat_input.text(), self.top_right_lon_input.text()],
-                    [self.bot_left_lat_input.text(), self.bot_left_lon_input.text()],
-                    [self.bot_right_lat_input.text(), self.bot_right_lon_input.text()]
-                ],
+                'location': self._location_from_inputs(),
                 'spraying_width': self.spraying_width_input.text(),
                 'fit': self.fit.isChecked(),
                 'fit_gap': self.fit_gap.isChecked(),
@@ -1157,7 +1475,7 @@ class PlannerMainWindow(QMainWindow):
 
             # Create a save file dialog
             file_dialog = QFileDialog(self)
-            file_dialog.setWindowTitle("Save Planner State")
+            file_dialog.setWindowTitle(self.tr("Save Planner State"))
             file_dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
             file_dialog.setNameFilter("TXT Files (*.txt)")
             file_dialog.setDefaultSuffix("txt")
@@ -1177,10 +1495,10 @@ class PlannerMainWindow(QMainWindow):
                     self.show_info("Save Successful", "Planner state has been saved successfully.")
                 except Exception as e:
                     logger.error(f"Failed to save planner state: {e}")
-                    self.show_warning(self.tr("Save Failed"), self.tr(f"Failed to save planner state: {e}"))
+                    self.show_warning(self.tr("Save Failed"), self.tr("Failed to save planner state: {0}").format(e))
         except Exception as e:
                 logger.error(f"Failed to save planner state: {e}")
-                self.show_warning(self.tr("Save Failed"), self.tr(f"Failed to save planner state: {e}"))
+                self.show_warning(self.tr("Save Failed"), self.tr("Failed to save planner state: {0}").format(e))
 
 
 
@@ -1214,6 +1532,33 @@ class PlannerMainWindow(QMainWindow):
 
         return [by_id.get(i, "white") for i in range(total_parcels)]
 
+    def _colors_for_anchor_a(self):
+        """
+        Reorder row-major colors (top->bottom) to bottom->top so generation can
+        start at A (bottom-left) while keeping visual color placement consistent.
+        """
+        try:
+            count_x = int(self.count_x)
+            count_y = int(self.count_y)
+        except Exception:
+            return list(self.color_codes_list or [])
+
+        if count_x <= 0 or count_y <= 0:
+            return list(self.color_codes_list or [])
+
+        total = count_x * count_y
+        colors = list(self.color_codes_list or [])
+        if len(colors) < total:
+            colors.extend(["white"] * (total - len(colors)))
+        elif len(colors) > total:
+            colors = colors[:total]
+
+        remapped = []
+        for row in range(count_y - 1, -1, -1):
+            start = row * count_x
+            remapped.extend(colors[start:start + count_x])
+        return remapped
+
     def _set_colored_parcels(self, colored_parcels):
         self.colored_parcels = colored_parcels or {}
         total_parcels = None
@@ -1229,43 +1574,39 @@ class PlannerMainWindow(QMainWindow):
 
     def initialize_params(self, app_state, tr=None):
         logger.debug(f"initializing with the params of: {app_state}")
-        print(app_state.count_x)
+        self.app_state = app_state
+        print(self.app_state.count_x)
         if tr is not None:
             self.translator = tr
         elif not hasattr(self, "translator") or self.translator is None:
             self.translator = QTranslator()
-        self.width = app_state.width
-        self.height = app_state.height
-        self.gap_x = app_state.gap_x
-        self.gap_y = app_state.gap_y
-        self.count_x = app_state.count_x
-        self.count_y = app_state.count_y
-        self.button_names = app_state.button_names
-        self._set_colored_parcels(app_state.colored_parcels)
-        self.file_opened = app_state.file_opened
+        self.width = self.app_state.width
+        self.height = self.app_state.height
+        self.gap_x = self.app_state.gap_x
+        self.gap_y = self.app_state.gap_y
+        self.count_x = self.app_state.count_x
+        self.count_y = self.app_state.count_y
+        self.button_names = self.app_state.button_names
+        self._set_colored_parcels(self.app_state.colored_parcels)
+        self.file_opened = self.app_state.file_opened
         self.paths_by_color = {}
         self.current_color = None
         self.parcel_coordinates = None
-        self.button_params = {int(key): value for key, value in app_state.button_params.items()}
-        self.acc_buffer = app_state.acc_buffer
+        self.button_params = {int(key): value for key, value in self.app_state.button_params.items()}
+        try:
+            self.acc_buffer = float(self.app_state.acc_buffer)
+        except Exception:
+            self.acc_buffer = 2.0
         
-        self.width_label.setText(self.tr("Parcel Width: {0} meters").format(self.width))
-        self.height_label.setText(self.tr("Parcel Height: {0} meters").format(self.height))
-        self.gap_x_layout.setText(self.tr("Gap X: {0} meters").format(self.gap_x))
-        self.gap_y_layout.setText(self.tr("Gap Y: {0} meters").format(self.gap_y))
-
-        total_width = self.width * self.count_x + (self.count_x - 1) * self.gap_x
-        total_height = self.height * self.count_y + (self.count_y - 1) * self.gap_y
-
-        self.total_width.setText(self.tr("Total Width: {0} meters").format(total_width))
-        self.total_height.setText(self.tr("Total Height: {0} meters").format(total_height))
+        self._refresh_dimension_labels()
 
         # Then set the language and night mode
-        app_state.language = app_state.language
-        app_state.night_mode = app_state.night_mode
-        self.change_language(app_state.language)
-        self.night_mode_action.setChecked(app_state.night_mode)
+        self.app_state.language = self.app_state.language
+        self.app_state.night_mode = self.app_state.night_mode
+        self.change_language(self.app_state.language)
+        self.night_mode_action.setChecked(self.app_state.night_mode)
         self.toggle_night_mode()
+        self._refresh_dimension_labels()
 
 
         self.application_dose_input.blockSignals(True)
@@ -1276,7 +1617,7 @@ class PlannerMainWindow(QMainWindow):
 
         for button_widget in self.color_button_widgets:
             self.load_button_params(button_widget)
-        self.set_acc_input.setText(str(app_state.acc_buffer))
+        self.set_acc_input.setText(f"{self.acc_buffer:.2f}")
     
         # Re-enable signals after setting the text
         self.application_dose_input.blockSignals(False)
@@ -1294,7 +1635,7 @@ class PlannerMainWindow(QMainWindow):
         else:
             self.clear_parcels()
         
-        app_state.save_state(
+        self.app_state.save_state(
                 self.button_names,
                 self.width,
                 self.height,
@@ -1335,29 +1676,34 @@ class PlannerMainWindow(QMainWindow):
             key=lambda btn: btn.button_number,
         )
 
-        app_state.location = app_state.location
-        app_state.spraying_width = app_state.spraying_width
-        app_state.fit = app_state.fit
-        app_state.fit_gap = app_state.fit_gap
+        self.app_state.location = self.app_state.location
+        self.app_state.spraying_width = self.app_state.spraying_width
+        self.app_state.fit = self.app_state.fit
+        self.app_state.fit_gap = self.app_state.fit_gap
 
-        self.top_left_lat_input.setText(str(app_state.location[0][0]))
-        self.top_left_lon_input.setText(str(app_state.location[0][1]))
-        self.top_right_lat_input.setText(str(app_state.location[1][0]))
-        self.top_right_lon_input.setText(str(app_state.location[1][1]))
-        self.bot_left_lat_input.setText(str(app_state.location[2][0]))
-        self.bot_left_lon_input.setText(str(app_state.location[2][1]))
-        self.bot_right_lat_input.setText(str(app_state.location[3][0]))
-        self.bot_right_lon_input.setText(str(app_state.location[3][1]))
-        self.spraying_width_input.setText(str(app_state.spraying_width))
-        self.fit.setChecked(app_state.fit)
-        self.fit_gap.setChecked(app_state.fit_gap)
+        # UI top row shows C/D, bottom row shows A/B.
+        self.top_left_lat_input.setText(str(self.app_state.location[2][0]))   # C
+        self.top_left_lon_input.setText(str(self.app_state.location[2][1]))
+        self.top_right_lat_input.setText(str(self.app_state.location[3][0]))  # D
+        self.top_right_lon_input.setText(str(self.app_state.location[3][1]))
+        self.bot_left_lat_input.setText(str(self.app_state.location[0][0]))   # A
+        self.bot_left_lon_input.setText(str(self.app_state.location[0][1]))
+        self.bot_right_lat_input.setText(str(self.app_state.location[1][0]))  # B
+        self.bot_right_lon_input.setText(str(self.app_state.location[1][1]))
+        self.spraying_width_input.setText(str(self.app_state.spraying_width))
+        self.fit.setChecked(self.app_state.fit)
+        self.fit_gap.setChecked(self.app_state.fit_gap)
 
         self.generate_mission.setText(self.tr("Save Mission"))
         # self.generate_mission.setStyleSheet(f"background-color: None; color: black;")
-        self.load_coordinates_from_config()
+        if not self.app_state.file_opened:
+            self.load_coordinates_from_config()
+        self._normalize_corner_row_orientation()
+        self._sync_location_to_app_state()
+        self._sync_corners_to_map()
         self.clear_parcels()
 
-        if app_state.file_opened:
+        if self.app_state.file_opened:
             self.save()
 
         print(2, self.count_x)
@@ -1400,118 +1746,267 @@ class PlannerMainWindow(QMainWindow):
         """
         logger.debug("generating report")
         if not self.parcel_coordinates:
-            self.show_warning(self.tr("No Parcels"), self.tr("There are no parcels to generate a report."))
+            self.show_warning(self.tr("No Plots"), self.tr("There are no plots to generate a report."))
             return
 
-        # Determine whether to use fitted dimensions or default ones
-        if self.fit.isChecked():  # If 'fit' is selected, use fitted dimensions
-            width_to_report = self.final_width
-            height_to_report = self.final_height
-            gap_x_to_report = self.gap_x
-            gap_y_to_report = self.gap_y
-        else:  # Otherwise, use default dimensions
-            width_to_report = self.width
-            height_to_report = self.height
-            gap_x_to_report = self.gap_x
-            gap_y_to_report = self.gap_y
+        # Determine whether to use fitted dimensions or default ones.
+        if self.fit.isChecked():
+            width_to_report = float(getattr(self, "exact_width", self.width))
+            height_to_report = float(getattr(self, "exact_height", self.height))
+        else:
+            width_to_report = float(self.width)
+            height_to_report = float(self.height)
+        gap_x_to_report = float(self.gap_x)
+        gap_y_to_report = float(self.gap_y)
 
-        # Create a map of color to button name
-        self.color_to_button_map = {widget.color_hex: widget.button_name for widget in self.color_button_widgets}
+        normalized_button_names = {}
+        if isinstance(self.button_names, dict):
+            for key, value in self.button_names.items():
+                try:
+                    normalized_button_names[int(key)] = str(value)
+                except Exception:
+                    continue
+
+        color_to_button_number = {}
+        for widget in self.color_button_widgets:
+            try:
+                color_to_button_number[str(widget.color_hex).lower()] = int(widget.button_number)
+            except Exception:
+                continue
+
+        def _is_white(color_value):
+            color_key = str(color_value).strip().lower()
+            return color_key in {"", "white", "#ffffff"}
+
+        def _get_liquid_for_color(color_value):
+            color_key = str(color_value).strip().lower()
+            button_number = color_to_button_number.get(color_key)
+            if button_number is None:
+                return None, "Unknown"
+            return button_number, normalized_button_names.get(button_number, str(button_number))
+
+        def _get_params_for_button(button_number):
+            if button_number is None:
+                return None
+            if button_number in self.button_params:
+                return self.button_params[button_number]
+            return self.button_params.get(str(button_number))
+
+        def _get_path_for_color(color_value):
+            color_key = str(color_value).strip().lower()
+            for path_color, path_points in self.paths_by_color.items():
+                if str(path_color).strip().lower() == color_key:
+                    return path_points
+            return None
+
+        spraying_width = None
+        try:
+            spraying_width = self._parse_float(self.spraying_width_input.text())
+        except Exception:
+            spraying_width = None
+
+        def _calculate_speed_for_params(params):
+            if not isinstance(params, dict):
+                return None, None
+            try:
+                application_dose = self._parse_float(params.get("application_dose", ""))
+                nozzle_rate = self._parse_float(params.get("nozzle_rate", ""))
+                nozzle_number = self._parse_float(params.get("nozzle_number", ""))
+            except Exception:
+                return None, None
+
+            if application_dose <= 0 or nozzle_rate <= 0 or nozzle_number <= 0:
+                return None, None
+            if spraying_width is None or spraying_width <= 0:
+                return None, None
+            if width_to_report <= 0 or height_to_report <= 0:
+                return None, None
+
+            flow_rate_total_l_s = (nozzle_rate * nozzle_number) / 60.0
+            if flow_rate_total_l_s <= 0:
+                return None, None
+
+            try:
+                caldo_per_plot = ((application_dose * width_to_report * height_to_report) / 10000.0) / (width_to_report / spraying_width)
+                time_per_plot_s = caldo_per_plot / flow_rate_total_l_s
+                if time_per_plot_s <= 0:
+                    return None, None
+                ground_speed_m_s = height_to_report / time_per_plot_s
+                if ground_speed_m_s <= 0:
+                    return None, None
+                return ground_speed_m_s * 3.6, ground_speed_m_s
+            except Exception:
+                return None, None
+
+        design_colors = []
+        seen_colors = set()
+        for parcel_info in self.parcel_coordinates:
+            color = parcel_info.get("color", "")
+            if _is_white(color):
+                continue
+            color_key = str(color).strip().lower()
+            if color_key not in seen_colors:
+                seen_colors.add(color_key)
+                design_colors.append(color)
+
+        design_colors.sort(key=lambda color: color_to_button_number.get(str(color).strip().lower(), 10**6))
+
         update_time = time.strftime('%Y-%m-%d %H:%M:%S')
 
         report_lines = []
-        report_lines.append("Parcel Layout Report\n")
-        report_lines.append(f"\nUpdated on {update_time}\n")
-        report_lines.append("="*50 + "\n")
-        
+        report_lines.append(self.tr("Plot Layout Report") + "\n")
+        report_lines.append("\n" + self.tr("Updated on {0}").format(update_time) + "\n")
+        report_lines.append("=" * 50 + "\n")
+
         # Add general information
-        report_lines.append("General Layout Information:\n")
-        report_lines.append(f"Liquid Names: {self.button_names}\n")
-        report_lines.append(f"Parcel Width: {width_to_report:.2f} meters\n")  # Use fitted or default width
-        report_lines.append(f"Parcel Height: {height_to_report:.2f} meters\n")  # Use fitted or default height
-        report_lines.append(f"Gap X: {gap_x_to_report:.2f} meters\n")  # Use fitted or default gap_x
-        report_lines.append(f"Gap Y: {gap_y_to_report:.2f} meters\n")  # Use fitted or default gap_y
-        report_lines.append(f"Count X: {self.count_x}\n")
-        report_lines.append(f"Count Y: {self.count_y}\n")
+        report_lines.append(self.tr("General Layout Information:") + "\n")
+        report_lines.append(self.tr("Plot Width: {0:.2f} meters").format(width_to_report) + "\n")
+        report_lines.append(self.tr("Plot Height: {0:.2f} meters").format(height_to_report) + "\n")
+        report_lines.append(self.tr("Gap X: {0:.2f} meters").format(gap_x_to_report) + "\n")
+        report_lines.append(self.tr("Gap Y: {0:.2f} meters").format(gap_y_to_report) + "\n")
+        report_lines.append(self.tr("Count X: {0}").format(self.count_x) + "\n")
+        report_lines.append(self.tr("Count Y: {0}").format(self.count_y) + "\n")
+        report_lines.append(self.tr("Treatments in Design:") + "\n")
+        if design_colors:
+            for color in design_colors:
+                button_number, liquid_name = _get_liquid_for_color(color)
+                color_name = self.tr(self.hex_to_color_name(color))
+                if button_number is not None:
+                    report_lines.append(f"  T{button_number}: {liquid_name} ({color_name})\n")
+                else:
+                    report_lines.append(f"  {liquid_name} ({color_name})\n")
+        else:
+            report_lines.append("  " + self.tr("None") + "\n")
         
         # Add spray width and corner coordinates
-        report_lines.append(f"Spraying Width: {self.spraying_width_input.text()}\n")
-        report_lines.append(f"A Coordinates: ({round(self._parse_float(self.top_left_lat_input.text()), 7)}, {round(self._parse_float(self.top_left_lon_input.text()), 7)})\n")
-        report_lines.append(f"B Coordinates: ({round(self._parse_float(self.top_right_lat_input.text()), 7)}, {round(self._parse_float(self.top_left_lon_input.text()), 7)})\n")
-        report_lines.append(f"C Coordinates: ({round(self._parse_float(self.bot_left_lat_input.text()), 7)}, {round(self._parse_float(self.bot_left_lon_input.text()), 7)})\n")
-        report_lines.append(f"D Coordinates: ({round(self._parse_float(self.bot_right_lat_input.text()), 7)}, {round(self._parse_float(self.bot_right_lon_input.text()), 7)})\n")
-        report_lines.append(f"Fit area: {app_state.fit}\n")
-        report_lines.append(f"Parcel size preserved: {app_state.fit_gap}\n")
+        report_lines.append(self.tr("Spraying Width: {0}").format(self.spraying_width_input.text()) + "\n")
+        report_lines.append(
+            self.tr("A Coordinates: ({0}, {1})").format(
+                round(self._parse_float(self.bot_left_lat_input.text()), 7),
+                round(self._parse_float(self.bot_left_lon_input.text()), 7),
+            ) + "\n"
+        )
+        report_lines.append(
+            self.tr("B Coordinates: ({0}, {1})").format(
+                round(self._parse_float(self.bot_right_lat_input.text()), 7),
+                round(self._parse_float(self.bot_right_lon_input.text()), 7),
+            ) + "\n"
+        )
+        report_lines.append(
+            self.tr("C Coordinates: ({0}, {1})").format(
+                round(self._parse_float(self.top_left_lat_input.text()), 7),
+                round(self._parse_float(self.top_left_lon_input.text()), 7),
+            ) + "\n"
+        )
+        report_lines.append(
+            self.tr("D Coordinates: ({0}, {1})").format(
+                round(self._parse_float(self.top_right_lat_input.text()), 7),
+                round(self._parse_float(self.top_right_lon_input.text()), 7),
+            ) + "\n"
+        )
+        report_lines.append(self.tr("Fit area: {0}").format(self.app_state.fit) + "\n")
+        report_lines.append(self.tr("Plot size preserved: {0}").format(self.app_state.fit_gap) + "\n")
         report_lines.append("\n")
 
         # Add parcel structure and colors
-        report_lines.append("Parcel Structure and Colors:\n")
+        report_lines.append(self.tr("Plot Structure and Colors:") + "\n")
         for i, parcel_info in enumerate(self.parcel_coordinates):
             coordinates = parcel_info['coordinates']
             color = parcel_info['color']
-            # Find the button name corresponding to the color using the color_to_button_map
-            button_name = self.color_to_button_map.get(color, "Unknown")
+            _, button_name = _get_liquid_for_color(color)
 
-            report_lines.append(f"Parcel {i+1}:\n")
-            report_lines.append(f"  Color: {self.hex_to_color_name(color)}\n")
-            report_lines.append(f"  Liquid Name: {button_name}\n")
-            report_lines.append("  Coordinates:\n")
+            report_lines.append(self.tr("Plot {0}:").format(i + 1) + "\n")
+            report_lines.append("  " + self.tr("Color: {0}").format(self.tr(self.hex_to_color_name(color))) + "\n")
+            report_lines.append("  " + self.tr("Liquid Name: {0}").format(button_name) + "\n")
+            report_lines.append("  " + self.tr("Coordinates:") + "\n")
             for coord in coordinates:
-                report_lines.append(f"    - Lat: {round(float(coord['lat']), 7)}, Lon: {round(float(coord['lng']), 7)}\n")
+                report_lines.append(
+                    "    - " + self.tr("Lat: {0}, Lon: {1}").format(
+                        round(float(coord['lat']), 7),
+                        round(float(coord['lng']), 7),
+                    ) + "\n"
+                )
             report_lines.append("\n")
 
         # Ensure paths are generated for all colors
-        report_lines.append("Generated Paths by Color:\n")
-        for parcel_info in self.parcel_coordinates:
-            color = parcel_info['color']
-            if color == "white":
-                continue
-            if color not in self.paths_by_color:
-                self.current_color = color  # Set current color
-                self.generate_path()  # Generate the path if it doesn't exist
+        report_lines.append(self.tr("Generated Paths by Color:") + "\n")
+        previous_color = self.current_color
+        for color in design_colors:
+            if _get_path_for_color(color) is None:
+                self.current_color = color
+                self.generate_path()
 
+        self.current_color = previous_color
 
-        if self.paths_by_color:
-            for color, paths in self.paths_by_color.items():
-                report_lines.append(f"  Color: {self.hex_to_color_name(color)}\n")
-                button_name = self.color_to_button_map.get(color, "Unkown")
-                report_lines.append(f"  Liquid Name: {button_name}\n")
-                            # Find the button number associated with the color
-                button_number = None
-                for btn_widget in self.color_button_widgets:
-                    if btn_widget.color_hex == color:
-                        button_number = btn_widget.button_number
-                        break
-                
-                # Append parameters for the button, if found
-                if button_number and button_number in self.button_params:
-                    params = self.button_params[button_number]
-                    report_lines.append(f"  Parameters:\n")
-                    report_lines.append(f"    Application Dose: {params.get('application_dose', 'N/A')}\n")
-                    report_lines.append(f"    Nozzle Rate: {params.get('nozzle_rate', 'N/A')}\n")
-                    report_lines.append(f"    Nozzle Number: {params.get('nozzle_number', 'N/A')}\n")
-                    report_lines.append(f"    Altitude: {params.get('altitude', 'N/A')}\n")
-                    report_lines.append(f"    {self.calculated_speed_label.text()}\n")
+        if design_colors:
+            for color in design_colors:
+                paths = _get_path_for_color(color)
+                report_lines.append("  " + self.tr("Color: {0}").format(self.tr(self.hex_to_color_name(color))) + "\n")
+                button_number, button_name = _get_liquid_for_color(color)
+                report_lines.append("  " + self.tr("Liquid Name: {0}").format(button_name) + "\n")
+
+                params = _get_params_for_button(button_number)
+                if isinstance(params, dict):
+                    report_lines.append("  " + self.tr("Parameters:") + "\n")
+                    report_lines.append("    " + self.tr("Application Dose: {0}").format(params.get('application_dose', 'N/A')) + "\n")
+                    report_lines.append("    " + self.tr("Nozzle Rate: {0}").format(params.get('nozzle_rate', 'N/A')) + "\n")
+                    report_lines.append("    " + self.tr("Nozzle Number: {0}").format(params.get('nozzle_number', 'N/A')) + "\n")
+                    report_lines.append("    " + self.tr("Altitude: {0}").format(params.get('altitude', 'N/A')) + "\n")
+                    speed_km_h, speed_m_s = _calculate_speed_for_params(params)
+                    if speed_km_h is not None and speed_m_s is not None:
+                        report_lines.append(
+                            "    " + self.tr("Calculated Ground Speed: {0:.2f} km/h - {1:.2f} m/s").format(
+                                speed_km_h,
+                                speed_m_s,
+                            ) + "\n"
+                        )
+                    else:
+                        report_lines.append("    " + self.tr("Calculated Ground Speed: N/A") + "\n")
                 else:
-                    report_lines.append(f"  Parameters: Not available\n")
+                    report_lines.append("  " + self.tr("Parameters: Not available") + "\n")
 
-                report_lines.append(f"  Path Coordinates:\n")
-                for i in range(0, len(paths), 2):
-                    report_lines.append(f"    Segment {i // 2 + 1}:\n")
-                    report_lines.append(f"      Start: Lat: {round(float(paths[i][0]), 7)}, Lon: {round(float(paths[i][1]), 7)}\n")
-                    report_lines.append(f"      End: Lat: {round(float(paths[i+1][0]), 7)}, Lon: {round(float(paths[i+1][1]), 7)}\n")
+                report_lines.append("  " + self.tr("Path Coordinates:") + "\n")
+                if not paths:
+                    report_lines.append("    " + self.tr("No path generated.") + "\n")
+                else:
+                    for i in range(0, len(paths), 2):
+                        if i + 1 >= len(paths):
+                            report_lines.append("    " + self.tr("Segment {0}:").format(i // 2 + 1) + "\n")
+                            report_lines.append(
+                                "      " + self.tr("Point: Lat: {0}, Lon: {1}").format(
+                                    round(float(paths[i][0]), 7),
+                                    round(float(paths[i][1]), 7),
+                                ) + "\n"
+                            )
+                            continue
+                        report_lines.append("    " + self.tr("Segment {0}:").format(i // 2 + 1) + "\n")
+                        report_lines.append(
+                            "      " + self.tr("Start: Lat: {0}, Lon: {1}").format(
+                                round(float(paths[i][0]), 7),
+                                round(float(paths[i][1]), 7),
+                            ) + "\n"
+                        )
+                        report_lines.append(
+                            "      " + self.tr("End: Lat: {0}, Lon: {1}").format(
+                                round(float(paths[i + 1][0]), 7),
+                                round(float(paths[i + 1][1]), 7),
+                            ) + "\n"
+                        )
                 report_lines.append("\n")
         else:
-            report_lines.append("  No paths generated yet.\n")
+            report_lines.append("  " + self.tr("No non-white treatments in current design.") + "\n")
 
         report_lines.append("="*50 + "\n")
 
-        file_path = os.path.join(reports_dir, f"{app_state.timestamp}_parcel_report.txt")
+        file_path = os.path.join(reports_dir, f"{self.app_state.timestamp}_plot_report.txt")
 
         with open(file_path, "w") as report_file:
             report_file.writelines(report_lines)
 
-        self.show_info("Report created successfully", f"Report generated and saved at '{file_path}'")
+        self.show_info(
+            "Report created successfully",
+            self.tr("Report generated and saved at '{0}'").format(file_path),
+        )
 
     def hex_to_color_name(self, hex_code):
         hex_color_dict = {
@@ -1693,7 +2188,7 @@ class PlannerMainWindow(QMainWindow):
         self.button_name = self.color_to_button_map.get(color_hex, "Unknown")
         
         # Update the button text to show the selected color name
-        self.generate_mission.setText(f"Generate Mission for {self.button_name}")
+        self.generate_mission.setText(self.tr("Generate Mission for {0}").format(self.button_name))
 
         # Optionally update the button style to reflect the selected color
         self.generate_mission.setStyleSheet(f"background-color: {color_hex}; color: black;")
@@ -1704,6 +2199,8 @@ class PlannerMainWindow(QMainWindow):
         self.clear_parcels()
         self.paths_by_color = {}
         self.current_path = None
+        self._normalize_corner_row_orientation()
+        self._sync_location_to_app_state()
 
         try:
             t_l_lat = self._parse_float(self.top_left_lat_input.text())
@@ -1718,27 +2215,31 @@ class PlannerMainWindow(QMainWindow):
             self.show_warning(self.tr("Wrong Input"), self.tr("Please check inputs for coordinates"))
             return
 
-        # Define the corners in the required order
+        # Anchor generation from A (bottom-left).
+        # ParcelGenerator expects [top_left, top_right, bottom_right, bottom_left]
+        # but we intentionally map A->"top_left" to make A the origin.
         area_corners = [
-            [t_l_lat, t_l_lon],  # Top-left
-            [t_r_lat, t_r_lon],  # Top-right
-            [b_r_lat, b_r_lon],  # Bottom-right
-            [b_l_lat, b_l_lon]   # Bottom-left
+            [b_l_lat, b_l_lon],  # A (anchor/origin)
+            [b_r_lat, b_r_lon],  # B
+            [t_r_lat, t_r_lon],  # D
+            [t_l_lat, t_l_lon],  # C
         ]
-        self.width = app_state.width
-        self.height = app_state.height
-        self.gap_x = app_state.gap_x
-        self.gap_y = app_state.gap_y
+        self.width = float(self.app_state.width)
+        self.height = float(self.app_state.height)
+        self.gap_x = float(self.app_state.gap_x)
+        self.gap_y = float(self.app_state.gap_y)
         # Checkboxes
         is_fit = self.fit.isChecked()
-        app_state.fit = is_fit
+        self.app_state.fit = is_fit
         preserve_parcel_size = self.fit_gap.isChecked()
-        app_state.fit_gap = preserve_parcel_size
+        self.app_state.fit_gap = preserve_parcel_size
+        generator_is_fit = False
+        generator_preserve_parcel_size = False
         if is_fit:
-            # Calculate the distance between the corners (top-left and top-right for width, top-left and bottom-left for height)
-            top_left = (t_l_lat, t_l_lon)
-            top_right = (t_r_lat, t_r_lon)
-            bottom_left = (b_l_lat, b_l_lon)
+            # Measure dimensions from A anchor: A->B width, A->C height.
+            anchor_a = (b_l_lat, b_l_lon)
+            anchor_b = (b_r_lat, b_r_lon)
+            anchor_c = (t_l_lat, t_l_lon)
 
             # Calculate total width and height using haversine formula or simple Euclidean distance
             def haversine(lat1, lon1, lat2, lon2):
@@ -1758,58 +2259,79 @@ class PlannerMainWindow(QMainWindow):
                 
                 return R * c * 1000  # Return distance in meters
 
-            total_width = haversine(t_l_lat, t_l_lon, t_r_lat, t_r_lon)  # Distance between top-left and top-right corners
-            total_height = haversine(t_l_lat, t_l_lon, b_l_lat, b_l_lon)  # Distance between top-left and bottom-left corners
+            total_width = haversine(anchor_a[0], anchor_a[1], anchor_b[0], anchor_b[1])
+            total_height = haversine(anchor_a[0], anchor_a[1], anchor_c[0], anchor_c[1])
 
-            # Calculate the new parcel width, height, gap_x, and gap_y based on the total area and the number of parcels
-            self.exact_width = total_width / self.count_x  # Adjust width to fit within the area
-            self.exact_height = total_height / self.count_y  # Adjust height to fit within the area
-            self.width = round(self.exact_width)
-            self.height = round(self.exact_height)
+            # Keep parcel size fixed and absorb fit error by distributing it into gaps.
+            if self.count_x > 1:
+                fitted_gap_x = (total_width - (self.width * self.count_x)) / (self.count_x - 1)
+            else:
+                fitted_gap_x = 0.0
 
-            # Update the labels with the fitted dimensions using self.tr
-            approx_width = round(self.exact_width)
-            approx_height = round(self.exact_height)
-            self.width_label.setText(self.tr("Parcel Width: {0:.2f} meters (≈ {1})").format(self.exact_width, approx_width))
-            self.height_label.setText(self.tr("Parcel Height: {0:.2f} meters (≈ {1})").format(self.exact_height, approx_height))
-            self.gap_x_layout.setText(self.tr("Gap X: {0:.2f} meters").format(self.gap_x))
-            self.gap_y_layout.setText(self.tr("Gap Y: {0:.2f} meters").format(self.gap_y))
-            self.total_width.setText(self.tr("Total Width: {0:.2f} meters").format(total_width))
-            self.total_height.setText(self.tr("Total Height: {0:.2f} meters").format(total_height))
+            if self.count_y > 1:
+                fitted_gap_y = (total_height - (self.height * self.count_y)) / (self.count_y - 1)
+            else:
+                fitted_gap_y = 0.0
+
+            if fitted_gap_x >= 0 and fitted_gap_y >= 0:
+                self.gap_x = fitted_gap_x
+                self.gap_y = fitted_gap_y
+            else:
+                # Area is smaller than the designed layout. To fit exactly, parcel size must be reduced.
+                if self.count_x > 0:
+                    adjusted_width = (total_width - max(0, self.count_x - 1) * self.gap_x) / self.count_x
+                else:
+                    adjusted_width = 0.0
+
+                if self.count_y > 0:
+                    adjusted_height = (total_height - max(0, self.count_y - 1) * self.gap_y) / self.count_y
+                else:
+                    adjusted_height = 0.0
+
+                if adjusted_width <= 0 or adjusted_height <= 0:
+                    self.show_warning(
+                        self.tr("Fit Failed"),
+                        self.tr("Area is too small for this layout. Disable fit area or make the plot larger."),
+                    )
+                    return
+
+                if adjusted_width < self.width or adjusted_height < self.height:
+                    confirm_text = self.tr(
+                        "Plot size is smaller than designed.\nDesigned: {0:.2f} m x {1:.2f} m\nAdjusted: {2:.2f} m x {3:.2f} m\nYou can disable fit to keep designed plot size.\nConfirm to continue?"
+                    ).format(self.width, self.height, adjusted_width, adjusted_height)
+                    if not self.show_confirmation(self.tr("Fit Warning"), confirm_text):
+                        return
+
+                self.width = adjusted_width
+                self.height = adjusted_height
+
+            self.fit_total_width = total_width
+            self.fit_total_height = total_height
+            self.exact_width = self.width
+            self.exact_height = self.height
+            self._refresh_dimension_labels()
 
         else:
-            self.width = app_state.original_width
-            self.height = app_state.original_height
-            self.gap_x = app_state.original_gap_x
-            self.gap_y = app_state.original_gap_y
+            self.width = float(self.app_state.original_width)
+            self.height = float(self.app_state.original_height)
+            self.gap_x = float(self.app_state.original_gap_x)
+            self.gap_y = float(self.app_state.original_gap_y)
             try:
-                total_width = self.width * self.count_x + (self.count_x - 1) * self.gap_x
-                total_height = self.height * self.count_y + (self.count_y - 1) * self.gap_y
-
-                # Update the labels with the fitted dimensions using self.tr
-                self.width_label.setText(self.tr("Parcel Width: {0:.2f} meters").format(self.width))
-                self.height_label.setText(self.tr("Parcel Height: {0:.2f} meters").format(self.height))
-                self.gap_x_layout.setText(self.tr("Gap X: {0:.2f} meters").format(self.gap_x))
-                self.gap_y_layout.setText(self.tr("Gap Y: {0:.2f} meters").format(self.gap_y))
-                self.total_width.setText(self.tr("Total Width: {0:.2f} meters").format(total_width))
-                self.total_height.setText(self.tr("Total Height: {0:.2f} meters").format(total_height))
+                self._refresh_dimension_labels()
             except:
-                self.width = app_state.original_width
-                self.height = app_state.original_height
-                self.gap_x = app_state.original_gap_x
-                self.gap_y = app_state.original_gap_y
-                self.count_x = app_state.count_x
-                self.count_y = app_state.count_y
-                total_width = self.width * self.count_x + (self.count_x - 1) * self.gap_x
-                total_height = self.height * self.count_y + (self.count_y - 1) * self.gap_y
+                self.width = float(self.app_state.original_width)
+                self.height = float(self.app_state.original_height)
+                self.gap_x = float(self.app_state.original_gap_x)
+                self.gap_y = float(self.app_state.original_gap_y)
+                self.count_x = self.app_state.count_x
+                self.count_y = self.app_state.count_y
+                self._refresh_dimension_labels()
 
-                # Update the labels with the fitted dimensions using self.tr
-                self.width_label.setText(self.tr("Parcel Width: {0:.2f} meters").format(self.width))
-                self.height_label.setText(self.tr("Parcel Height: {0:.2f} meters").format(self.height))
-                self.gap_x_layout.setText(self.tr("Gap X: {0:.2f} meters").format(self.gap_x))
-                self.gap_y_layout.setText(self.tr("Gap Y: {0:.2f} meters").format(self.gap_y))
-                self.total_width.setText(self.tr("Total Width: {0:.2f} meters").format(total_width))
-                self.total_height.setText(self.tr("Total Height: {0:.2f} meters").format(total_height))
+        self.app_state.width = self.width
+        self.app_state.height = self.height
+        self.app_state.gap_x = self.gap_x
+        self.app_state.gap_y = self.gap_y
+        generator_colors = self._colors_for_anchor_a()
         try:
             generator = ParcelGenerator(
                 area_corners,
@@ -1819,9 +2341,9 @@ class PlannerMainWindow(QMainWindow):
                 self.gap_y,
                 self.count_x,
                 self.count_y,
-                is_fit=is_fit,
-                preserve_parcel_size=preserve_parcel_size,
-                colors=self.color_codes_list,
+                is_fit=generator_is_fit,
+                preserve_parcel_size=generator_preserve_parcel_size,
+                colors=generator_colors,
             )
             self.parcel_coordinates = (generator.generate_parcel_coordinates())
         except:
@@ -1860,7 +2382,7 @@ class PlannerMainWindow(QMainWindow):
         self.map_widget.generate_parcels(self.parcel_coordinates, center_lat, center_lon, zoom_level)
 
         # Switch language to whatever the app_state says
-        self.change_language(app_state.language)
+        self.change_language(self.app_state.language)
 
     def window(self, window):
         logger.debug(f"window defined for the value of: {window}")
@@ -1870,7 +2392,7 @@ class PlannerMainWindow(QMainWindow):
         logger.debug("directing to the main window")
         # When coming back to the main window, save the state again
         try:
-            app_state.save_state(
+            self.app_state.save_state(
                 self.button_names,
                 self.width,
                 self.height,
@@ -1892,12 +2414,12 @@ class PlannerMainWindow(QMainWindow):
             from parcel_main import MainWindow
             self.main_window = MainWindow()
 
-        app_state.colored_parcels = self.colored_parcels
-        app_state.file_opened = self.file_opened
-        app_state.button_params = self.button_params
-        app_state.acc_buffer = self.acc_buffer
+        self.app_state.colored_parcels = self.colored_parcels
+        self.app_state.file_opened = self.file_opened
+        self.app_state.button_params = self.button_params
+        self.app_state.acc_buffer = self.acc_buffer
 
-        self.main_window.initialize_params(app_state)
+        self.main_window.initialize_params(self.app_state)
 
         planning_window_geometry = self.geometry()
         self.main_window.setGeometry(planning_window_geometry)
@@ -1917,7 +2439,7 @@ class PlannerMainWindow(QMainWindow):
         msg = QMessageBox()
         msg.setIcon(QMessageBox.Icon.Warning)
         msg.setText(self.tr(title))
-        msg.setInformativeText(content)
+        msg.setInformativeText(self.tr(content))
         msg.setWindowTitle(self.tr("Warning"))
         msg.setStandardButtons(QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel)
         msg.setDefaultButton(QMessageBox.StandardButton.Cancel)
@@ -1928,12 +2450,24 @@ class PlannerMainWindow(QMainWindow):
         else:
             print("User clicked Cancel or closed the dialog")
 
+    def show_confirmation(self, title, content):
+        logger.debug(f"showing confirmation with the value of: {title, content}")
+        msg = QMessageBox()
+        msg.setIcon(QMessageBox.Icon.Warning)
+        msg.setText(self.tr(title))
+        msg.setInformativeText(self.tr(content))
+        msg.setWindowTitle(self.tr("Confirmation"))
+        msg.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        msg.setDefaultButton(QMessageBox.StandardButton.No)
+        ret = msg.exec()
+        return ret == QMessageBox.StandardButton.Yes
+
     def show_info(self, title, content):
         logger.debug(f"showing info with the value of: {title, content}")
         msg = QMessageBox()
         msg.setIcon(QMessageBox.Icon.Information)  # Set the icon to Information
-        msg.setText(title)
-        msg.setInformativeText(content)
+        msg.setText(self.tr(title))
+        msg.setInformativeText(self.tr(content))
         msg.setWindowTitle(self.tr("Information"))  # Set the title to "Information"
         msg.setStandardButtons(QMessageBox.StandardButton.Ok)  # Only show the OK button
         msg.setDefaultButton(QMessageBox.StandardButton.Ok)  # Set OK as the default button
@@ -2002,7 +2536,7 @@ class PlannerMainWindow(QMainWindow):
         ratio = self.width / spraying_width
         nearest = round(ratio)
         if nearest <= 0 or abs(ratio - nearest) > 1e-6:
-            self.show_warning(self.tr("Spraying Width Error"), self.tr("The parcel height cannot be evenly divided by the spraying width."))
+            self.show_warning(self.tr("Spraying Width Error"), self.tr("The plot height cannot be evenly divided by the spraying width."))
             return
 
         # Prepare to store the parcel points and paths
@@ -2233,7 +2767,7 @@ class PlannerMainWindow(QMainWindow):
         lat1, lon1 = float(coord1[0]), float(coord1[1])
         lat2, lon2 = float(coord2[0]), float(coord2[1])
         
-        # Earth’s radius in meters (not kilometers)
+        # Earth's radius in meters (not kilometers)
         R = 6371000  # meters
 
         # Convert degrees to radians
@@ -2318,7 +2852,7 @@ class PlannerMainWindow(QMainWindow):
             marker_start_name = f"parcelStartMarker{idx}"
             js_code += f"""
             var {marker_start_name} = L.marker([{start_lat}, {start_lng}], {{
-                title: 'Parcel Start Point {idx+1}',
+                title: 'Plot Start Point {idx+1}',
                 icon: L.divIcon({{
                     className: 'custom-parcel-marker',
                     html: '<div style="background-color:#000000; border-radius:50%; width:5px; height:5px;"></div>',
@@ -2331,7 +2865,7 @@ class PlannerMainWindow(QMainWindow):
             marker_end_name = f"parcelEndMarker{idx}"
             js_code += f"""
             var {marker_end_name} = L.marker([{end_lat}, {end_lng}], {{
-                title: 'Parcel End Point {idx+1}',
+                title: 'Plot End Point {idx+1}',
                 icon: L.divIcon({{
                     className: 'custom-parcel-marker',
                     html: '<div style="background-color:#000000; border-radius:50%; width:5px; height:5px;"></div>',
@@ -2353,9 +2887,13 @@ class PlannerMainWindow(QMainWindow):
         """Update the label with the total path length"""
         logger.debug(f"updating total length with the value of: {total_distance}")
         if total_distance >= 1000:
-            self.total_length_label.setText(f"Total Path Length: {total_distance / 1000:.2f} km")
+            self.total_length_label.setText(
+                self.tr("Total Path Length: {0:.2f} km").format(total_distance / 1000)
+            )
         else:
-            self.total_length_label.setText(f"Total Path Length: {total_distance:.2f} meters")
+            self.total_length_label.setText(
+                self.tr("Total Path Length: {0:.2f} meters").format(total_distance)
+            )
 
     def create_mavlink_script(self, path_coordinates):
         """
@@ -2399,10 +2937,11 @@ class PlannerMainWindow(QMainWindow):
 
         # Get the home coordinates
         try:
-            home_lat = self._parse_float(self.top_left_lat_input.text())
-            home_lon = self._parse_float(self.top_left_lon_input.text())
+            # A is shown at bottom-left after the A/B <-> C/D swap.
+            home_lat = self._parse_float(self.bot_left_lat_input.text())
+            home_lon = self._parse_float(self.bot_left_lon_input.text())
         except ValueError:
-            self.show_warning(self.tr("Invalid lat - lon", "Please enter a valid coordinate."))
+            self.show_warning(self.tr("Invalid lat - lon"), self.tr("Please check inputs for coordinates"))
             return
 
         mavlink_data = ["QGC WPL 110"]
@@ -2424,14 +2963,14 @@ class PlannerMainWindow(QMainWindow):
         mavlink_data.append(f"{seq}\t0\t3\t22\t0\t0\t0\t0\t0\t0\t{altitude}\t1")
         seq += 1
         # Set the ground speed
-        mavlink_data.append(f"{seq}\t0\t3\t178\t1\t{ground_speed_m_s}\t-1\t0\t0\t0\t0\t1")
+        mavlink_data.append(f"{seq}\t0\t3\t178\t0\t{ground_speed_m_s}\t-1\t0\t0\t0\t0\t1")
         seq += 1
 
         # Get parcel_points for the current color
         parcel_points = self.parcel_points_by_color.get(self.current_color, [])
 
         if not parcel_points:
-            self.show_warning(self.tr("No Parcel Points"), self.tr("No parcel points found for the current color."))
+            self.show_warning(self.tr("No Plot Points"), self.tr("No plot points found for the current color."))
             return
 
         # Ensure the path coordinates match the parcel points
@@ -2472,21 +3011,28 @@ class PlannerMainWindow(QMainWindow):
             append_set_servo(channel_number, pwm_low)
 
             # Waypoint to move to the end point with acceleration buffer
-            mavlink_data.append(f"{seq}\t0\t3\t16\t3\t0\t0\t0\t{lat_end_buffer}\t{lon_end_buffer}\t{altitude}\t1")
+            mavlink_data.append(f"{seq}\t0\t3\t82\t3\t0\t0\t0\t{lat_end_buffer}\t{lon_end_buffer}\t{altitude}\t1")
             seq += 1
+
+        # Before RTL, force transit speed to 4 m/s.
+        mavlink_data.append(f"{seq}\t0\t3\t178\t0\t4.0\t-1\t0\t0\t0\t0\t1")
+        seq += 1
 
         # Add return-to-launch command (MAV_CMD_NAV_RETURN_TO_LAUNCH)
         mavlink_data.append(f"{seq}\t0\t3\t20\t0\t0\t0\t0\t0\t0\t0\t1")
 
         # Define the file path
         button_name = self.color_to_button_map.get(self.current_color, "Unknown")
-        file_path = os.path.join(missions_dir, f"{name}_{button_name}_{app_state.timestamp}_generated_mavlink_script.waypoints")
+        file_path = os.path.join(missions_dir, f"{name}_{button_name}_{self.app_state.timestamp}_generated_mavlink_script.waypoints")
 
         # Save to file
         with open(file_path, "w") as file:
             file.write("\n".join(mavlink_data))
 
-        self.show_info("Mission created successfully", f"MAVLink script generated and saved at '{file_path}'")
+        self.show_info(
+            "Mission created successfully",
+            self.tr("MAVLink script generated and saved at '{0}'").format(file_path),
+        )
 
     def remove_acceleration_buffer(self, start_point, end_point, distance=2):
         """
@@ -2524,13 +3070,13 @@ class PlannerMainWindow(QMainWindow):
         """Show a confirmation dialog before quitting."""
         # Create a message box for the quit confirmation
         msg_box = QMessageBox(self)
-        msg_box.setWindowTitle("Confirm Quit")
-        msg_box.setText("Do you want to quit without saving?")
+        msg_box.setWindowTitle(self.tr("Confirm Quit"))
+        msg_box.setText(self.tr("Do you want to quit without saving?"))
         msg_box.setIcon(QMessageBox.Icon.Warning)
 
         # Add buttons for "Save and Quit," "Quit without Saving," and "Cancel"
-        save_and_quit_button = msg_box.addButton("Save and Quit", QMessageBox.ButtonRole.AcceptRole)
-        quit_without_saving_button = msg_box.addButton("Quit without Saving", QMessageBox.ButtonRole.DestructiveRole)
+        save_and_quit_button = msg_box.addButton(self.tr("Save and Quit"), QMessageBox.ButtonRole.AcceptRole)
+        quit_without_saving_button = msg_box.addButton(self.tr("Quit without Saving"), QMessageBox.ButtonRole.DestructiveRole)
         cancel_button = msg_box.addButton(QMessageBox.StandardButton.Cancel)
 
         # Execute the message box and handle the user's choice
@@ -2582,40 +3128,45 @@ class PlannerMainWindow(QMainWindow):
             if 'Location' in config:
                 # Attempt to get latitude, longitude, and zoom from the config file
                 try:
-                    self.top_left_lat_input.setText((config.get("Location", "a-lat")))
-                    self.top_left_lon_input.setText((config.get("Location", "a-lon")))
-                    self.top_right_lat_input.setText((config.get("Location", "b-lat")))
-                    self.top_right_lon_input.setText((config.get("Location", "b-lon")))
-                    self.bot_left_lat_input.setText((config.get("Location", "c-lat")))
-                    self.bot_left_lon_input.setText((config.get("Location", "c-lon")))
-                    self.bot_right_lat_input.setText((config.get("Location", "d-lat")))
-                    self.bot_right_lon_input.setText((config.get("Location", "d-lon")))
+                    # UI top row shows C/D, bottom row shows A/B.
+                    self.bot_left_lat_input.setText((config.get("Location", "a-lat")))   # A
+                    self.bot_left_lon_input.setText((config.get("Location", "a-lon")))
+                    self.bot_right_lat_input.setText((config.get("Location", "b-lat")))  # B
+                    self.bot_right_lon_input.setText((config.get("Location", "b-lon")))
+                    self.top_left_lat_input.setText((config.get("Location", "c-lat")))   # C
+                    self.top_left_lon_input.setText((config.get("Location", "c-lon")))
+                    self.top_right_lat_input.setText((config.get("Location", "d-lat")))  # D
+                    self.top_right_lon_input.setText((config.get("Location", "d-lon")))
+                    self._normalize_corner_row_orientation()
+                    self._sync_location_to_app_state()
                 except Exception as e:
                     print(f"Error reading config values: {e}")
                     # Return default values if there's an error
-                    return (37.32500, -6.02884), 15
+                    return (37.32465, -6.02865), 15
             else:
                 print("No 'Location' section in the config file.")
-                return (37.32500, -6.02884), 15
+                return (37.32465, -6.02865), 15
         else:
             print("Config file does not exist.")
             # Return default values if the file does not exist
-            return (37.32500, -6.02884), 15
+            return (37.32465, -6.02865), 15
         
 
     def save_config(self):
+        self._normalize_corner_row_orientation()
+        self._sync_location_to_app_state()
         config = configparser.ConfigParser()
         if os.path.exists(self.config_file):
             config.read(self.config_file)
         config['Location'] = {
-            'a-lat': str(self._parse_float(self.top_left_lat_input.text())),
-            'a-lon': str(self._parse_float(self.top_left_lon_input.text())),
-            'b-lat': str(self._parse_float(self.top_right_lat_input.text())),
-            'b-lon': str(self._parse_float(self.top_right_lon_input.text())),
-            'c-lat': str(self._parse_float(self.bot_left_lat_input.text())),
-            'c-lon': str(self._parse_float(self.bot_left_lon_input.text())),
-            'd-lat': str(self._parse_float(self.bot_right_lat_input.text())),
-            'd-lon': str(self._parse_float(self.bot_right_lon_input.text())),
+            'a-lat': str(self._parse_float(self.bot_left_lat_input.text())),
+            'a-lon': str(self._parse_float(self.bot_left_lon_input.text())),
+            'b-lat': str(self._parse_float(self.bot_right_lat_input.text())),
+            'b-lon': str(self._parse_float(self.bot_right_lon_input.text())),
+            'c-lat': str(self._parse_float(self.top_left_lat_input.text())),
+            'c-lon': str(self._parse_float(self.top_left_lon_input.text())),
+            'd-lat': str(self._parse_float(self.top_right_lat_input.text())),
+            'd-lon': str(self._parse_float(self.top_right_lon_input.text())),
             'zoom': str(18)
         }
         with open(self.config_file, 'w') as configfile:
@@ -2650,3 +3201,4 @@ if __name__ == "__main__":
     window.show()
 
     sys.exit(app.exec())
+

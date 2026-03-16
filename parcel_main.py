@@ -1,9 +1,7 @@
 import sys
 from PyQt6.QtWidgets import QApplication, QMainWindow, QLabel, QLineEdit, QVBoxLayout, QHBoxLayout, QWidget, QGraphicsView, QGraphicsScene, QGraphicsRectItem, QGraphicsTextItem, QSplitter, QFormLayout, QPushButton, QGridLayout, QSizePolicy, QMessageBox, QGraphicsEllipseItem, QFileDialog
-from PyQt6.QtCore import Qt, QUrl, QEvent, pyqtSignal, QSystemSemaphore, QSharedMemory, QThread
+from PyQt6.QtCore import Qt, QEvent, pyqtSignal, QSystemSemaphore, QSharedMemory, QTimer
 from PyQt6.QtGui import QBrush, QColor, QIcon, QAction, QPixmap, QRegion, QPainterPath
-from PyQt6.QtWebEngineWidgets import QWebEngineView
-from PyQt6.QtWebEngineCore import QWebEngineSettings
 import time
 import logging
 from logging.handlers import RotatingFileHandler
@@ -11,17 +9,27 @@ import os
 import json
 import configparser
 from PyQt6.QtCore import QTranslator, QLocale
-if getattr(sys, 'frozen', False):
-    import pyi_splash
+from runtime_translator import install_app_translators
+
+# Ensure imports like `from parcel_main import ...` resolve to this live module
+# even when the app entrypoint is executed as `__main__`.
+sys.modules.setdefault("parcel_main", sys.modules[__name__])
 
 # Changing button name in main then changing monitor forward and back will cause numbers of parcels to change
 # Improve InitializationThread
 
 # sys.stdout.reconfigure(encoding='utf-8')
 
-log_file_path = os.path.join(os.path.dirname(__file__), "app.log")
-sys.stdout = open(log_file_path, "w", encoding="utf-8")
-sys.stderr = open(log_file_path, "w", encoding="utf-8")
+_stdio_log_path = os.path.join(os.path.dirname(__file__), "app.log")
+try:
+    _stdio_stream = open(_stdio_log_path, "a", encoding="utf-8")
+except OSError:
+    fallback_root = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+    fallback_dir = os.path.join(fallback_root, "PlotPlanner", "logs")
+    os.makedirs(fallback_dir, exist_ok=True)
+    _stdio_stream = open(os.path.join(fallback_dir, "app.log"), "a", encoding="utf-8")
+sys.stdout = _stdio_stream
+sys.stderr = _stdio_stream
 
 # class InitializationThread(QThread):
 #     initialization_done = pyqtSignal()  # Signal to indicate that initialization is complete
@@ -36,19 +44,12 @@ sys.stderr = open(log_file_path, "w", encoding="utf-8")
 
 
 def load_translations(app):
-    translator = QTranslator()
-
-    # Detect system language and load corresponding translation
-    system_locale = QLocale.system().name()
-
-    # Map system locales to specific translations (es, fr, de)
-    if system_locale.startswith("es"):
-        translation_file = resource_path('translated_es.qm')
-    else:
-        return  # No translation, default to English
-
-    translator.load(translation_file)
-    app.installTranslator(translator)
+    language = getattr(app_state, "language", None)
+    if language is None:
+        system_locale = QLocale.system().name()
+        language = "es" if system_locale.startswith("es") else "en"
+    qm_path = per_resource_path("translated_es.qm") if language == "es" else ""
+    install_app_translators(app, language, qm_path=qm_path)
 
 
 def resource_path(relative_path):
@@ -73,20 +74,20 @@ def per_resource_path(relative_path):
         base_path = os.path.abspath(".")
     return os.path.join(base_path, relative_path)
 
-# Generate the log file name once
-log_file_name = f"{time.strftime('%Y-%m-%d_%H-%M-%S')}.txt"
+# Generate a mostly-unique log file name once per process.
+log_file_name = f"{time.strftime('%Y-%m-%d_%H-%M-%S')}_{os.getpid()}_{int(time.time() * 1000) % 1000:03d}.txt"
 log_file_path = os.path.join(resource_path('logs'), log_file_name)
 translation_file = per_resource_path('translated_es.qm')
 # print(f"Loading translation file: {translation_file}")
 
 icon_path = per_resource_path('DRONETOOLS.ico')
-# splash_path = per_resource_path('splash5.png')
+# splash_path = per_resource_path('Plot_Planner_Splash.png')
 
 def create_logger():
     logs_dir = resource_path('logs')
 
     if not os.path.exists(logs_dir):
-        os.makedirs(logs_dir)
+        os.makedirs(logs_dir, exist_ok=True)
 
     # Use the pre-generated log file name
     log_file = log_file_path
@@ -97,7 +98,14 @@ def create_logger():
 
     # Prevent adding duplicate handlers
     if not hasattr(logger, 'handler_set'):
-        handler = RotatingFileHandler(log_file, maxBytes=1000000, backupCount=3)
+        try:
+            handler = RotatingFileHandler(log_file, maxBytes=1000000, backupCount=3)
+        except OSError:
+            fallback_root = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~")
+            fallback_dir = os.path.join(fallback_root, "PlotPlanner", "logs")
+            os.makedirs(fallback_dir, exist_ok=True)
+            fallback_log = os.path.join(fallback_dir, log_file_name)
+            handler = RotatingFileHandler(fallback_log, maxBytes=1000000, backupCount=3)
         formatter = logging.Formatter("%(asctime)s - %(name)s - %(levelname)s - %(message)s")
         handler.setFormatter(formatter)
         logger.addHandler(handler)
@@ -120,7 +128,7 @@ class AppState:
         self.count_y = 5
         self.colored_parcels = {}
         self.timestamp = time.strftime('%Y-%m-%d_%H-%M-%S')
-        self.location = [[37.32500, -6.02884], [37.32490, -6.02861], [37.32466, -6.02899], [37.32427,-6.02829]]
+        self.location = [[37.3245, -6.0288], [37.3245, -6.0285], [37.3248, -6.0288], [37.3248, -6.0285]]
         self.spraying_width = 1.5
         self.fit = False
         self.fit_gap = False
@@ -403,25 +411,25 @@ class ParcelField(QWidget):
         """Add A, B, C, D markers at the corners of the parcel grid."""
         logger.debug("adding corner labels A, B, C, D")
 
-        # Coordinates for A (Top-left corner of the first parcel)
+        # Coordinates for top-left corner
         x_a = offset_x
         y_a = offset_y
-        self.add_label_to_corner("A", x_a, y_a)
+        self.add_label_to_corner("C", x_a, y_a)
 
-        # Coordinates for B (Top-right corner of the top-right parcel)
+        # Coordinates for top-right corner
         x_b = offset_x + (count_x - 1) * (parcel_width + gap_x) + parcel_width
         y_b = offset_y
-        self.add_label_to_corner("B", x_b, y_b)
+        self.add_label_to_corner("D", x_b, y_b)
 
-        # Coordinates for C (Bottom-left corner of the bottom-left parcel)
+        # Coordinates for bottom-left corner
         x_c = offset_x
         y_c = offset_y + (count_y - 1) * (parcel_height + gap_y) + parcel_height
-        self.add_label_to_corner("C", x_c, y_c)
+        self.add_label_to_corner("A", x_c, y_c)
 
-        # Coordinates for D (Bottom-right corner of the bottom-right parcel)
+        # Coordinates for bottom-right corner
         x_d = offset_x + (count_x - 1) * (parcel_width + gap_x) + parcel_width
         y_d = offset_y + (count_y - 1) * (parcel_height + gap_y) + parcel_height
-        self.add_label_to_corner("D", x_d, y_d)
+        self.add_label_to_corner("B", x_d, y_d)
 
     def add_label_to_corner(self, text, x, y):
         """Helper function to add a label with a circle at a given position."""
@@ -514,7 +522,7 @@ class ParcelField(QWidget):
                 self.parcel_colors[parcel_id] = (color, x, y)
 
     def on_parcel_click(self, event):
-        logger.debug(self.tr("A parcel clicked"))
+        logger.debug(self.tr("A plot clicked"))
         parcel = self.scene.itemAt(event.scenePos(), self.view.transform())
 
         if isinstance(parcel, QGraphicsRectItem):
@@ -537,7 +545,7 @@ class ParcelField(QWidget):
                         if check_parcel_id in self.parcel_colors:
                             check_parcel_color = self.parcel_colors[check_parcel_id][0]
                             if check_parcel_color == self.current_color.name():
-                                warning_message += self.tr("Another parcel in the same column has the same color.\n")
+                                warning_message += self.tr("Another plot in the same column has the same color.\n")
                                 break  # Exit loop once a match is found
 
                     # If the warning condition is triggered, ask the user
@@ -710,7 +718,7 @@ class ParcelField(QWidget):
             # Add empty parcel information to the message
             if empty_rows:
                 empty_rows_str = ", ".join(str(row) for row in empty_rows)
-                warning_message += self.tr("Rows {0} have empty (white) parcels.\n").format(empty_rows_str)
+                warning_message += self.tr("Rows {0} have empty (white) plots.\n").format(empty_rows_str)
 
             # Show the warning message and ask if the user wants to proceed
             user_choice = self.show_warning(
@@ -769,14 +777,9 @@ class MainWindow(QMainWindow):
         super().__init__()
         logger.debug("MainWindow initialized")
 
-        self.setWindowTitle("Parcel Planner")
+        self.setWindowTitle(self.tr("Plot Planner"))
         self.translator = QTranslator()
-        self.map_view = QWebEngineView()
-        self.map_view.settings().setAttribute(QWebEngineSettings.WebAttribute.JavascriptEnabled, True)
-        self.map_view.setUrl(QUrl("http://localhost:8000/map.html"))
-        from planner import PlannerMainWindow
-        self.second_window = PlannerMainWindow()
-        self.second_window.hide()
+        self.second_window = None
         self.file_opened = False
         self.prev_count_x = None
         self.prev_count_y = None
@@ -787,14 +790,14 @@ class MainWindow(QMainWindow):
         self.parcel_field = ParcelField()
         self.create_toolbar()
 
-        self.width_label = QLabel(self.tr("Parcel Width:"))
+        self.width_label = QLabel(self.tr("Plot Width:"))
         self.width_input = QLineEdit("3.0")
         self.width_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.width_input.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.width_input.setAlignment(Qt.AlignmentFlag.AlignRight)
 
 
-        self.height_label = QLabel(self.tr("Parcel Height:"))
+        self.height_label = QLabel(self.tr("Plot Height:"))
         self.height_input = QLineEdit("5.0")
         self.height_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.height_input.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -840,7 +843,7 @@ class MainWindow(QMainWindow):
         self.empty_label = QLabel("           ")
         self.empty_label.setStyleSheet("background-color: transparent;")  # Make transparent
         count_x_layout = QHBoxLayout()
-        self.count_x_label = QLabel(self.tr("Parcels on X axis:"))
+        self.count_x_label = QLabel(self.tr("Plots on X axis:"))
         self.count_x_input = QLineEdit("6")
         self.count_x_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.count_x_input.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -852,7 +855,7 @@ class MainWindow(QMainWindow):
         self.empty_label = QLabel("           ")
         self.empty_label.setStyleSheet("background-color: transparent;")  # Make transparent
         count_y_layout = QHBoxLayout()
-        self.count_y_label = QLabel(self.tr("Parcels on Y axis:"))
+        self.count_y_label = QLabel(self.tr("Plots on Y axis:"))
         self.count_y_input = QLineEdit("5")
         self.count_y_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.count_y_input.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -862,7 +865,7 @@ class MainWindow(QMainWindow):
         count_y_layout.addWidget(self.empty_label)
 
 
-        self.clear_button = QPushButton(self.tr("Clear Parcels"))
+        self.clear_button = QPushButton(self.tr("Clear Plots"))
         self.clear_button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.clear_button.clicked.connect(self.clear_parcels)
 
@@ -964,6 +967,13 @@ class MainWindow(QMainWindow):
         else:
             self.toggle_night_mode()
 
+    def _ensure_second_window(self):
+        if self.second_window is None:
+            from planner import PlannerMainWindow
+            self.second_window = PlannerMainWindow()
+            self.second_window.hide()
+        return self.second_window
+
     def showEvent(self, event):
         super().showEvent(event)
         self.setWindowState(Qt.WindowState.WindowMaximized)  # Ensure the window is in maximized state
@@ -1030,11 +1040,11 @@ class MainWindow(QMainWindow):
         self.language_menu = self.settings_menu.addMenu(self.tr("Change Language"))
 
         # Add language options to the language menu
-        self.lang_action_en = QAction("English", self, checkable=True)
+        self.lang_action_en = QAction(self.tr("English"), self, checkable=True)
         self.lang_action_en.triggered.connect(lambda: self.change_language('en'))
         self.language_menu.addAction(self.lang_action_en)
 
-        self.lang_action_es = QAction("Español", self, checkable=True)
+        self.lang_action_es = QAction(self.tr("Spanish"), self, checkable=True)
         self.lang_action_es.triggered.connect(lambda: self.change_language('es'))
         self.language_menu.addAction(self.lang_action_es)
 
@@ -1052,25 +1062,25 @@ class MainWindow(QMainWindow):
         self.night_mode_action.setText(self.tr("Night Mode"))
         self.language_menu.setTitle(self.tr("Change Language"))
         self.lang_action_en.setText(self.tr("English"))
-        self.lang_action_es.setText(self.tr("Español"))
+        self.lang_action_es.setText(self.tr("Spanish"))
 
         # Update tooltips or status tips if you have them
         self.save_action.setStatusTip(self.tr("Save your work"))
         self.open_action.setStatusTip(self.tr("Open a file"))
 
         # Update form labels
-        self.width_label.setText(self.tr("Parcel Width:"))
-        self.height_label.setText(self.tr("Parcel Height:"))
+        self.width_label.setText(self.tr("Plot Width:"))
+        self.height_label.setText(self.tr("Plot Height:"))
         self.gap_x_label.setText(self.tr("Gap X:"))
         self.gap_y_label.setText(self.tr("Gap Y:"))
-        self.count_x_label.setText(self.tr("Parcels on X axis:"))
-        self.count_y_label.setText(self.tr("Parcels on Y axis:"))
+        self.count_x_label.setText(self.tr("Plots on X axis:"))
+        self.count_y_label.setText(self.tr("Plots on Y axis:"))
 
         # Update unit labels
         self.meter_label.setText(self.tr("meters"))
 
         # Update buttons
-        self.clear_button.setText(self.tr("Clear Parcels"))
+        self.clear_button.setText(self.tr("Clear Plots"))
         self.plan_button.setText(self.tr("Planning Window"))
 
          # Update warning messages
@@ -1078,7 +1088,7 @@ class MainWindow(QMainWindow):
         self.tr("{0} Do you want to apply this color?")
         self.tr("Color '{0}' is used {1} times, which exceeds the number of columns ({2}).\n")
         self.tr("Do you want to proceed anyway?")
-        self.tr("Rows {0} have empty (white) parcels.\n")
+        self.tr("Rows {0} have empty (white) plots.\n")
 
     def toggle_night_mode(self):
         """Toggles between day and night mode stylesheets."""
@@ -1136,13 +1146,13 @@ class MainWindow(QMainWindow):
         """Show a confirmation dialog before quitting."""
         # Create a message box for the quit confirmation
         msg_box = QMessageBox(self)
-        msg_box.setWindowTitle("Confirm Quit")
-        msg_box.setText("Do you want to quit without saving?")
+        msg_box.setWindowTitle(self.tr("Confirm Quit"))
+        msg_box.setText(self.tr("Do you want to quit without saving?"))
         msg_box.setIcon(QMessageBox.Icon.Warning)
 
         # Add buttons for "Save and Quit," "Quit without Saving," and "Cancel"
-        save_and_quit_button = msg_box.addButton("Save and Quit", QMessageBox.ButtonRole.AcceptRole)
-        quit_without_saving_button = msg_box.addButton("Quit without Saving", QMessageBox.ButtonRole.DestructiveRole)
+        save_and_quit_button = msg_box.addButton(self.tr("Save and Quit"), QMessageBox.ButtonRole.AcceptRole)
+        quit_without_saving_button = msg_box.addButton(self.tr("Quit without Saving"), QMessageBox.ButtonRole.DestructiveRole)
         cancel_button = msg_box.addButton(QMessageBox.StandardButton.Cancel)
 
         # Execute the message box and handle the user's choice
@@ -1161,7 +1171,7 @@ class MainWindow(QMainWindow):
 
         # Create a file dialog for selecting the file to open
         file_dialog = QFileDialog(self)
-        file_dialog.setWindowTitle("Open Text File")
+        file_dialog.setWindowTitle(self.tr("Open Text File"))
         file_dialog.setNameFilter("Text Files (*.txt)")
         file_dialog.setFileMode(QFileDialog.FileMode.ExistingFile)  # Only allow selecting existing files
 
@@ -1230,6 +1240,7 @@ class MainWindow(QMainWindow):
 
             # Update the parcel field layout before restoring colors
             self.parcel_field.update_field(self.width, self.height, self.gap_x, self.gap_y, self.count_x, self.count_y, structure_changed=True)
+            self.update_color_buttons(self.count_y)
 
             # Restore the parcels
             self.parcel_field.fill_non_clicked_parcels()
@@ -1265,7 +1276,7 @@ class MainWindow(QMainWindow):
         # Create a save file dialog
         options = QFileDialog.Option.DontUseNativeDialog
         file_dialog = QFileDialog(self)
-        file_dialog.setWindowTitle("Save File")
+        file_dialog.setWindowTitle(self.tr("Save File"))
         file_dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
         file_dialog.setNameFilter("Text Files (*.txt)")
         file_dialog.setDefaultSuffix("txt")  # Default file extension
@@ -1313,9 +1324,9 @@ class MainWindow(QMainWindow):
             logger.debug(f"showing info with the value of: {title, content}")
             msg = QMessageBox()
             msg.setIcon(QMessageBox.Icon.Information)  # Set the icon to Information
-            msg.setText(title)
-            msg.setInformativeText(content)
-            msg.setWindowTitle("Information")  # Set the title to "Information"
+            msg.setText(self.tr(title))
+            msg.setInformativeText(self.tr(content))
+            msg.setWindowTitle(self.tr("Information"))  # Set the title to "Information"
             msg.setStandardButtons(QMessageBox.StandardButton.Ok)  # Only show the OK button
             msg.setDefaultButton(QMessageBox.StandardButton.Ok)  # Set OK as the default button
             ret = msg.exec()
@@ -1434,6 +1445,12 @@ class MainWindow(QMainWindow):
         """
         Dynamically update the number of color buttons based on count_y value.
         """
+        try:
+            count_y = int(count_y)
+        except (TypeError, ValueError):
+            count_y = len(self.color_button_widgets)
+        count_y = max(1, min(count_y, len(self.color_button_widgets)))
+
         logger.debug(f"Updating color buttons to match count_y={count_y}")
 
         # Remove all current color buttons from the layout
@@ -1456,9 +1473,9 @@ class MainWindow(QMainWindow):
         logger.debug(f"showing warning with the value of: {title, content}")
         msg = QMessageBox()
         msg.setIcon(QMessageBox.Icon.Warning)
-        msg.setText(title)
-        msg.setInformativeText(content)
-        msg.setWindowTitle("Warning")
+        msg.setText(self.tr(title))
+        msg.setInformativeText(self.tr(content))
+        msg.setWindowTitle(self.tr("Warning"))
         msg.setStandardButtons(QMessageBox.StandardButton.Ok)
         msg.setDefaultButton(QMessageBox.StandardButton.Cancel)
         ret = msg.exec()
@@ -1485,6 +1502,7 @@ class MainWindow(QMainWindow):
         self.count_x = app_state.count_x
         self.count_y = app_state.count_y
         self.button_names = app_state.button_names
+        self.update_color_buttons(self.count_y)
         for i, (button_number, button_name) in enumerate(self.button_names.items()):
             self.color_button_widgets[i].text_background_label.setText(button_name)
             self.color_button_widgets[i].button_names = self.button_names
@@ -1517,6 +1535,8 @@ class MainWindow(QMainWindow):
         
     def planning(self):
         logger.debug(f"changing page to planning")
+        # Ensure latest width/height/gap/count input values are committed before opening planner.
+        self.update_layout()
         # Before moving to the planning window, check if all colors are used
         # Fill non-clicked parcels with white before switching to the planning window
         self.parcel_field.fill_non_clicked_parcels()
@@ -1561,18 +1581,24 @@ class MainWindow(QMainWindow):
             self.count_y,
             self.colored_parcels
         )
+        try:
+            planner_window = self._ensure_second_window()
+        except Exception as e:
+            logger.exception("Failed to initialize planning window")
+            self.show_warning("Planning Window Error", f"Failed to open planning window: {e}")
+            return
         # Initialize second window with saved state
-        self.second_window.initialize_with_parcels(sorted_parcel_dict)
-        self.second_window.initialize_params(app_state, self.translator)
+        planner_window.initialize_with_parcels(sorted_parcel_dict)
+        planner_window.initialize_params(app_state, self.translator)
         load_translations(QApplication.instance())  # Reapply the translation to the app
 
         main_window_geometry = self.geometry()
-        self.second_window.setGeometry(main_window_geometry)
+        planner_window.setGeometry(main_window_geometry)
 
-        self.second_window.window(self)
+        planner_window.window(self)
 
         # Switch to the second window
-        self.second_window.show()
+        planner_window.show()
         self.hide()
 
     def restore_state(self):
@@ -1585,27 +1611,24 @@ class MainWindow(QMainWindow):
         self.gap_y_input.setText(str(app_state.gap_y))
         self.count_x_input.setText(str(app_state.count_x))
         self.count_y_input.setText(str(app_state.count_y))
+        self.update_color_buttons(app_state.count_y)
         self.parcel_field.update_field(app_state.width, app_state.height, app_state.gap_x, app_state.gap_y, app_state.count_x, app_state.count_y, structure_changed=True)
 
         # Restore the parcel colors and positions
         self.parcel_field.restore_parcels_with_colors(app_state.colored_parcels)
 
     def change_language(self, language):
-        # Remove the old translator if any
-        if self.translator is not None:
-            QApplication.instance().removeTranslator(self.translator)
-        # Load the appropriate language file
+        app = QApplication.instance()
+
         if language == 'en':
-            self.translator.load(per_resource_path("translated_en.qm"))
             self.lang_action_en.setChecked(True)
             self.lang_action_es.setChecked(False)
         elif language == 'es':
-            self.translator.load(per_resource_path("translated_es.qm"))
             self.lang_action_es.setChecked(True)
             self.lang_action_en.setChecked(False)
-        
-        # Install the translator
-        QApplication.instance().installTranslator(self.translator)
+
+        qm_path = per_resource_path("translated_es.qm") if language == "es" else ""
+        install_app_translators(app, language, qm_path=qm_path)
         
         # Retranslate the UI elements
         self.retranslateUi()
@@ -1618,18 +1641,19 @@ class MainWindow(QMainWindow):
         user_choice = self.confirm_quit()
 
         # Handle the user's choice
-        if user_choice == "save_and_quit":
-            self.map_widget.save_map_coordinates()  # Save the map coordinates
-            self.save_config()
-            event.accept()  # Close the window
-        elif user_choice == "quit_without_saving":
-            self.second_window.map_widget.save_map_coordinates()
-            self.second_window.save_config()
-            event.accept()  # Close the window without saving
+        if user_choice in ("save_and_quit", "quit_without_saving"):
+            if self.second_window is not None:
+                if hasattr(self.second_window, "map_widget"):
+                    self.second_window.map_widget.save_map_coordinates()
+                if hasattr(self.second_window, "save_config"):
+                    self.second_window.save_config()
+            event.accept()
         else:
             event.ignore()  # Cancel the close event
 
 if __name__ == "__main__":
+    # Required for late QtWebEngine imports (planner/map) when main app is already created.
+    QApplication.setAttribute(Qt.ApplicationAttribute.AA_ShareOpenGLContexts, True)
     app = QApplication(sys.argv)
 
     # Set application icon
@@ -1658,9 +1682,38 @@ if __name__ == "__main__":
     # initialization_thread.initialization_done.connect(lambda: MainWindow().show())  # Show main window when done
     # initialization_thread.start()
 
-    if getattr(sys, 'frozen', False):
-        pyi_splash.close()
+    splash_widget = None
+    splash_pixmap = QPixmap(per_resource_path('Plot_Planner_Splash.png'))
+    if not splash_pixmap.isNull():
+        # Show splash at 50% size.
+        splash_pixmap = splash_pixmap.scaled(
+            max(1, splash_pixmap.width() // 2),
+            max(1, splash_pixmap.height() // 2),
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+        splash_widget = SplashScreen(splash_pixmap)
+        splash_widget.show()
+        app.processEvents()
 
-    MainWindow().show()
+    main_window = MainWindow()
+
+    if splash_widget is not None:
+        main_window.hide()
+
+        def finish_startup():
+            try:
+                splash_widget.close()
+            except Exception:
+                pass
+            main_window.show()
+            main_window.raise_()
+            main_window.activateWindow()
+
+        QTimer.singleShot(900, finish_startup)
+    else:
+        main_window.show()
+        main_window.raise_()
+        main_window.activateWindow()
 
     sys.exit(app.exec())
