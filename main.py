@@ -270,14 +270,14 @@ class MapWidget(QWidget):
                 except Exception as e:
                     print(f"Error reading config values: {e}")
                     # Return default values if there's an error
-                    return (37.32500, -6.02884), 15
+                    return (37.32465, -6.02865), 15
             else:
                 print("No 'Map' section in the config file.")
-                return (37.32500, -6.02884), 15
+                return (37.32465, -6.02865), 15
         else:
             print("Config file does not exist.")
             # Return default values if the file does not exist
-            return (37.32500, -6.02884), 15
+            return (37.32465, -6.02865), 15
 
             
     def closeEvent(self, event):
