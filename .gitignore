@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+app.log
+
+build/
+dist/
+dist - Copy/
+OLD/
+
+app_state_*.txt
+planner_state_*.txt
+
+splash4.png
+ParcelPlanner.spec
+
+map_tiles/*
+!map_tiles/no_tile_found.png
